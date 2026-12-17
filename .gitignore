@@ -8,3 +8,4 @@ artifacts/
 publish/
 TestResults/
 *.binlog
+install-report.txt
