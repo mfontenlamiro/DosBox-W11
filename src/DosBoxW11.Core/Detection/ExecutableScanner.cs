@@ -50,7 +50,7 @@ public static class ExecutableScanner
         "unrar", "dos4gw", "dos32a", "pmodew", "pmode", "cwsdpmi", "cwsdstub", "go32", "go32-v2", "exe2coff", "rtm",
         "dpmi16bi", "univbe", "uvconfig", "vesa", "vbe", "mouse", "keyb", "emm386", "himem", "smartdrv", "mscdex",
         "debug", "edit", "more", "loadfix", "mem", "chkdsk", "loadpats", "patch", "update", "upgrade", "fix", "drivers",
-        "autorun", "intro", "credits", "demo", "browse", "viewer", "view", "list", "lst", "printer", "print", "test",
+        "autorun", "intro", "credits", "browse", "viewer", "view", "list", "lst", "printer", "print",
         "sbtest", "diag", "diagnose", "checkit", "detect", "ipxsetup", "serial", "modem", "sersetup", "nullmod",
         "deice", "unpack", "decomp", "extract", "xtract", "copy", "makeboot", "bootdisk", "mkboot", "memmaker",
     };
@@ -225,8 +225,15 @@ public static class ExecutableScanner
         new string((s ?? string.Empty).Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
 
     /// <summary>Best guess for the main game executable, or null.</summary>
-    public static ExecutableCandidate? BestGame(IEnumerable<ExecutableCandidate> candidates) =>
-        candidates.FirstOrDefault(c => c.Role == ExecutableRole.Game);
+    public static ExecutableCandidate? BestGame(IEnumerable<ExecutableCandidate> candidates)
+    {
+        var list = candidates as IReadOnlyCollection<ExecutableCandidate> ?? candidates.ToList();
+
+        // Prefer real game programs; if every program looks like a utility, still offer the best of them
+        // (installers and setup programs are never proposed as the game).
+        return list.FirstOrDefault(c => c.Role == ExecutableRole.Game)
+               ?? list.Where(c => c.Role == ExecutableRole.Utility).OrderByDescending(c => c.Score).FirstOrDefault();
+    }
 
     /// <summary>Best guess for the installer, or null.</summary>
     public static ExecutableCandidate? BestInstaller(IEnumerable<ExecutableCandidate> candidates)

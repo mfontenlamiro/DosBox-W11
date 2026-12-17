@@ -92,7 +92,8 @@ public static class DosBoxConfigBuilder
         // --- Audio -------------------------------------------------------------------------
         ini.Set("sblaster", "sbtype", s.SoundBlaster);
         ini.Set("gus", "gus", s.GravisUltrasound);
-        ini.Set("midi", "mididevice", s.MidiDevice);
+        // 'auto' / 'default' are deprecated in DOSBox Staging 0.83; 'port' is the host MIDI interface.
+        ini.Set("midi", "mididevice", s.MidiDevice is "auto" or "default" or "" ? "port" : s.MidiDevice);
         if (!string.IsNullOrWhiteSpace(ctx.App.Mt32RomFolder))
         {
             ini.Set("mt32", "romdir", ctx.App.Mt32RomFolder!);
@@ -157,7 +158,7 @@ public static class DosBoxConfigBuilder
             "mt32" => "mt32",
             "fluidsynth" => "fluidsynth",
             "none" => "none",
-            _ => "default",
+            _ => "default", // host MIDI port
         });
         if (!string.IsNullOrWhiteSpace(ctx.App.Mt32RomFolder))
         {

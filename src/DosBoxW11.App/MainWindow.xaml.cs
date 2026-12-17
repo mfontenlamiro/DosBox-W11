@@ -1,0 +1,150 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Threading;
+using DosBoxW11.App.Services;
+using DosBoxW11.App.ViewModels;
+using Wpf.Ui.Controls;
+
+namespace DosBoxW11.App;
+
+public partial class MainWindow : FluentWindow
+{
+    private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(3.5) };
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Instance = this;
+
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            Toast.Visibility = Visibility.Collapsed;
+        };
+
+        var launcher = AppState.Current.Launcher;
+        launcher.Started += OnGameStarted;
+        launcher.Finished += OnGameFinished;
+
+        DragEnter += OnDragEnter;
+        DragOver += OnDragEnter;
+        DragLeave += (_, _) => DropOverlay.Visibility = Visibility.Collapsed;
+        Drop += OnDrop;
+        Closing += OnClosing;
+        Loaded += async (_, _) => await LibraryPage.CheckEngineAsync();
+    }
+
+    public static MainWindow? Instance { get; private set; }
+
+    public void ShowToast(string message)
+    {
+        ToastText.Text = message;
+        Toast.Visibility = Visibility.Visible;
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
+
+    public void ShowLibrary(GameViewModel? select = null)
+    {
+        LibraryTab.IsChecked = true;
+        if (select is not null)
+        {
+            LibraryPage.Select(select);
+        }
+    }
+
+    public void ShowSettings() => SettingsTab.IsChecked = true;
+
+    private void OnLibraryTab(object sender, RoutedEventArgs e)
+    {
+        if (LibraryPage is null)
+        {
+            return;
+        }
+
+        AppState.Current.SaveSettings();
+        SettingsPage.Visibility = Visibility.Collapsed;
+        LibraryPage.Visibility = Visibility.Visible;
+        _ = LibraryPage.CheckEngineAsync();
+    }
+
+    private void OnSettingsTab(object sender, RoutedEventArgs e)
+    {
+        LibraryPage.Visibility = Visibility.Collapsed;
+        SettingsPage.Visibility = Visibility.Visible;
+        SettingsPage.Refresh();
+    }
+
+    private async void OnAddFolder(object sender, RoutedEventArgs e) => await GameActions.AddFolderAsync(this);
+
+    private async void OnAddFile(object sender, RoutedEventArgs e) => await GameActions.AddFilesAsync(this);
+
+    private void OnGameStarted(object? sender, GameViewModel game)
+    {
+        NowPlayingBar.DataContext = game;
+        NowPlayingBar.Visibility = Visibility.Visible;
+        if (AppState.Current.Settings.MinimizeWhilePlaying)
+        {
+            WindowState = WindowState.Minimized;
+        }
+    }
+
+    private void OnGameFinished(object? sender, SessionResult result)
+    {
+        NowPlayingBar.Visibility = Visibility.Collapsed;
+        NowPlayingBar.DataContext = null;
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        LibraryPage.RefreshView();
+    }
+
+    private void OnShowGame(object sender, RoutedEventArgs e) => AppState.Current.Launcher.Focus();
+
+    private async void OnStopGame(object sender, RoutedEventArgs e)
+    {
+        var game = AppState.Current.Launcher.Running;
+        if (game is null)
+        {
+            return;
+        }
+
+        if (await Prompts.ConfirmAsync($"Stop {game.Title}?", "Unsaved progress in the game will be lost.", "Stop game"))
+        {
+            AppState.Current.Launcher.Stop();
+        }
+    }
+
+    private void OnDragEnter(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.Copy;
+            DropOverlay.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        DropOverlay.Visibility = Visibility.Collapsed;
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+        {
+            await GameActions.AddPathsAsync(this, paths);
+        }
+    }
+
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        AppState.Current.SaveSettings();
+        AppState.Current.SaveLibrary();
+    }
+}

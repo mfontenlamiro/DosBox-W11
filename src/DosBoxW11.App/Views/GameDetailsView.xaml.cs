@@ -1,0 +1,203 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using DosBoxW11.App.Services;
+using DosBoxW11.App.ViewModels;
+using Wpf.Ui.Controls;
+
+namespace DosBoxW11.App.Views;
+
+/// <summary>The game page: hero banner, PLAY / INSTALL, statistics, screenshots and notes.</summary>
+public partial class GameDetailsView : UserControl
+{
+    private GameViewModel? _game;
+
+    public GameDetailsView()
+    {
+        InitializeComponent();
+    }
+
+    public event RoutedEventHandler? BackRequested;
+
+    public GameViewModel? Game
+    {
+        get => _game;
+        set
+        {
+            if (_game is not null)
+            {
+                _game.PropertyChanged -= OnGamePropertyChanged;
+            }
+
+            _game = value;
+            DataContext = value;
+            if (_game is not null)
+            {
+                _game.PropertyChanged += OnGamePropertyChanged;
+            }
+
+            Reload();
+        }
+    }
+
+    private Window Owner => Window.GetWindow(this)!;
+
+    /// <summary>Updates the parts of the page that are not data-bound.</summary>
+    public void Reload()
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        var m = _game.Model;
+        DeveloperText.Text = string.IsNullOrWhiteSpace(m.Developer) ? "—" : m.Developer;
+        PublisherText.Text = string.IsNullOrWhiteSpace(m.Publisher) ? "—" : m.Publisher;
+        YearText.Text = m.Year?.ToString() ?? "—";
+        GenreText.Text = string.IsNullOrWhiteSpace(m.Genre) ? "—" : m.Genre;
+        NotesBox.Text = m.Notes ?? string.Empty;
+        UpdateButtons();
+    }
+
+    private void OnGamePropertyChanged(object? sender, PropertyChangedEventArgs e) =>
+        Dispatcher.Invoke(() =>
+        {
+            if (string.IsNullOrEmpty(e.PropertyName))
+            {
+                Reload();
+            }
+            else
+            {
+                UpdateButtons();
+            }
+        });
+
+    private void UpdateButtons()
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        var installed = _game.IsInstalled;
+        PrimaryButton.Background = (System.Windows.Media.Brush)FindResource(installed ? "PlayBrush" : "InstallBrush");
+        PrimaryButton.Tag = FindResource(installed ? "PlayHoverBrush" : "InstallHoverBrush");
+        PrimaryIcon.Symbol = _game.IsRunning ? SymbolRegular.Window24 : installed ? SymbolRegular.Play24 : SymbolRegular.ArrowDownload24;
+        FavoriteIcon.Filled = _game.Favorite;
+        FavoriteIcon.Foreground = _game.Favorite ? System.Windows.Media.Brushes.Gold : (System.Windows.Media.Brush)FindResource("TextFillColorPrimaryBrush");
+    }
+
+    private void OnBack(object sender, RoutedEventArgs e) => BackRequested?.Invoke(this, e);
+
+    private async void OnPrimary(object sender, RoutedEventArgs e)
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        if (_game.IsRunning)
+        {
+            AppState.Current.Launcher.Focus();
+            return;
+        }
+
+        await GameActions.PlayAsync(Owner, _game);
+    }
+
+    private async void OnSetup(object sender, RoutedEventArgs e)
+    {
+        if (_game is not null)
+        {
+            await GameActions.SetupAsync(Owner, _game);
+        }
+    }
+
+    private void OnFavorite(object sender, RoutedEventArgs e)
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        _game.Favorite = !_game.Favorite;
+        AppState.Current.SaveLibrary();
+        UpdateButtons();
+    }
+
+    private void OnSettings(object sender, RoutedEventArgs e)
+    {
+        if (_game is not null)
+        {
+            GameActions.EditSettings(Owner, _game);
+            Reload();
+        }
+    }
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        var game = _game;
+        var owner = Owner;
+        var menu = new ContextMenu();
+        if (game.IsInstalled)
+        {
+            menu.Items.Add(LibraryPage.Item("Choose game program…", SymbolRegular.Apps24, () => GameActions.ChooseExecutable(owner, game)));
+            if (!string.IsNullOrWhiteSpace(game.Model.SetupExecutable))
+            {
+                menu.Items.Add(LibraryPage.Item("Run sound setup", SymbolRegular.Speaker224, async () => await GameActions.SetupAsync(owner, game)));
+            }
+        }
+        else
+        {
+            menu.Items.Add(LibraryPage.Item("Mark as installed and choose program…", SymbolRegular.CheckmarkCircle24, async () => await GameActions.CompleteInstallAsync(owner, game)));
+        }
+
+        menu.Items.Add(LibraryPage.Item("Open DOS prompt (advanced)", SymbolRegular.WindowConsole20, async () => await GameActions.DosPromptAsync(owner, game)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(LibraryPage.Item("Change cover art…", SymbolRegular.Image24, () => GameActions.SetImage(owner, game, hero: false)));
+        menu.Items.Add(LibraryPage.Item("Change banner image…", SymbolRegular.ImageMultiple24, () => GameActions.SetImage(owner, game, hero: true)));
+        menu.Items.Add(LibraryPage.Item("Create desktop shortcut", SymbolRegular.Desktop24, () => GameActions.CreateShortcut(game)));
+        menu.Items.Add(LibraryPage.Item("Open game folder", SymbolRegular.FolderOpen24, () => GameActions.OpenFolder(game.Model.GameFolder)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(LibraryPage.Item("Remove from library…", SymbolRegular.Delete24, async () => await GameActions.RemoveAsync(owner, game)));
+        menu.PlacementTarget = MoreButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void OnOpenScreenshots(object sender, RoutedEventArgs e)
+    {
+        if (_game is not null)
+        {
+            GameActions.OpenFolder(_game.CapturesDir);
+        }
+    }
+
+    private void OnScreenshot(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string file })
+        {
+            GameActions.OpenFile(file);
+        }
+    }
+
+    private void OnNotesLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        var text = string.IsNullOrWhiteSpace(NotesBox.Text) ? null : NotesBox.Text;
+        if (text != _game.Model.Notes)
+        {
+            _game.Model.Notes = text;
+            AppState.Current.SaveLibrary();
+        }
+    }
+}

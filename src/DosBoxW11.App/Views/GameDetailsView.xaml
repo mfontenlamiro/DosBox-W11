@@ -1,0 +1,325 @@
+<UserControl
+    x:Class="DosBoxW11.App.Views.GameDetailsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!--  DataContext: GameViewModel  -->
+    <ScrollViewer Padding="12,0,12,12" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!--  ===== Hero banner ===== -->
+            <Grid Height="360" ClipToBounds="True">
+                <Border Background="{Binding PlaceholderBrush}" CornerRadius="10" />
+                <Border CornerRadius="10" Visibility="{Binding HasHero, Converter={StaticResource BoolToVisibility}}">
+                    <Border.Background>
+                        <ImageBrush
+                            ImageSource="{Binding HeroPath, Converter={StaticResource PathToImage}, ConverterParameter=1600}"
+                            Opacity="0.85"
+                            Stretch="UniformToFill" />
+                    </Border.Background>
+                </Border>
+                <Border CornerRadius="10">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Offset="0" Color="#10000000" />
+                            <GradientStop Offset="0.55" Color="#40000000" />
+                            <GradientStop Offset="1" Color="#E6000000" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <ui:Button
+                    Margin="14"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Appearance="Transparent"
+                    Click="OnBack"
+                    Content="Library"
+                    Foreground="White"
+                    Icon="{ui:SymbolIcon ArrowLeft24}" />
+
+                <Grid Margin="28,0,28,26" VerticalAlignment="Bottom">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ContentPresenter
+                        Width="140"
+                        Height="210"
+                        Margin="0,0,24,0"
+                        Content="{Binding}"
+                        ContentTemplate="{StaticResource CoverArt}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                        <TextBlock
+                            FontSize="40"
+                            FontWeight="Bold"
+                            Foreground="White"
+                            Text="{Binding Title}"
+                            TextTrimming="CharacterEllipsis">
+                            <TextBlock.Effect>
+                                <DropShadowEffect BlurRadius="12" Opacity="0.6" ShadowDepth="2" />
+                            </TextBlock.Effect>
+                        </TextBlock>
+                        <TextBlock
+                            Margin="2,4,0,0"
+                            FontSize="15"
+                            Foreground="#DDFFFFFF"
+                            Text="{Binding Subtitle}" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!--  ===== Action bar ===== -->
+            <Border
+                Margin="0,12,0,0"
+                Padding="20,14"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        x:Name="PrimaryButton"
+                        Click="OnPrimary"
+                        Style="{StaticResource BigActionButton}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon
+                                x:Name="PrimaryIcon"
+                                Margin="0,0,10,0"
+                                FontSize="22"
+                                Foreground="White"
+                                Symbol="Play24"
+                                Filled="True" />
+                            <TextBlock VerticalAlignment="Center" Text="{Binding PrimaryActionText}" />
+                        </StackPanel>
+                    </Button>
+
+                    <StackPanel
+                        Grid.Column="1"
+                        Margin="32,0,0,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <StackPanel Margin="0,0,36,0">
+                            <TextBlock Style="{StaticResource Caption}" Text="LAST PLAYED" />
+                            <TextBlock
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Text="{Binding LastPlayedText}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,36,0">
+                            <TextBlock Style="{StaticResource Caption}" Text="PLAY TIME" />
+                            <TextBlock
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Text="{Binding PlayTimeText}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Caption}" Text="STATUS" />
+                            <TextBlock
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Text="{Binding StatusText}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <ui:Button
+                            x:Name="SetupButton"
+                            Margin="0,0,6,0"
+                            Click="OnSetup"
+                            Content="Sound setup"
+                            Icon="{ui:SymbolIcon Speaker224}"
+                            ToolTip="Run the game's setup program to choose sound and music devices"
+                            Visibility="{Binding HasSetup, Converter={StaticResource BoolToVisibility}}" />
+                        <ui:Button
+                            x:Name="FavoriteButton"
+                            Margin="0,0,6,0"
+                            Click="OnFavorite"
+                            ToolTip="Favorite">
+                            <ui:SymbolIcon x:Name="FavoriteIcon" Symbol="Star24" />
+                        </ui:Button>
+                        <ui:Button
+                            Margin="0,0,6,0"
+                            Click="OnSettings"
+                            Icon="{ui:SymbolIcon Settings24}"
+                            ToolTip="Game settings" />
+                        <ui:Button
+                            x:Name="MoreButton"
+                            Click="OnMore"
+                            Icon="{ui:SymbolIcon MoreHorizontal24}"
+                            ToolTip="More" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!--  ===== Body ===== -->
+            <Grid Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="340" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                    <!--  Install hint  -->
+                    <Border
+                        Margin="0,0,0,16"
+                        Padding="18,14"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{StaticResource InstallBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Visibility="{Binding NeedsInstall, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Text="This game needs to be installed" />
+                            <TextBlock
+                                Margin="0,4,0,0"
+                                Style="{StaticResource Caption}"
+                                Text="Click INSTALL. The original installer opens in its own window; install to drive C: and exit the installer when it is done. DOSBox W11 then finds the game and it is ready to play from here." />
+                        </StackPanel>
+                    </Border>
+
+                    <!--  Screenshots  -->
+                    <Border
+                        Padding="18"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="Screenshots" />
+                                <ui:Button
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Appearance="Transparent"
+                                    Click="OnOpenScreenshots"
+                                    Content="Open folder"
+                                    Icon="{ui:SymbolIcon FolderOpen24}" />
+                            </Grid>
+                            <TextBlock
+                                Style="{StaticResource Caption}"
+                                Text="Press Ctrl+F5 while playing to take a screenshot. Alt+F5 records audio, Ctrl+Alt+F5 records video."
+                                Visibility="{Binding HasScreenshots, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                            <ItemsControl ItemsSource="{Binding Screenshots}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button
+                                            Margin="0,0,10,10"
+                                            Click="OnScreenshot"
+                                            Cursor="Hand"
+                                            Tag="{Binding}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border
+                                                        Width="200"
+                                                        Height="150"
+                                                        CornerRadius="6">
+                                                        <Border.Background>
+                                                            <ImageBrush ImageSource="{Binding Converter={StaticResource PathToImage}, ConverterParameter=400}" Stretch="UniformToFill" />
+                                                        </Border.Background>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  Notes  -->
+                    <Border
+                        Margin="0,16,0,0"
+                        Padding="18"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Notes" />
+                            <TextBox
+                                x:Name="NotesBox"
+                                MinHeight="90"
+                                AcceptsReturn="True"
+                                LostFocus="OnNotesLostFocus"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="0,6,0,0"
+                                Style="{StaticResource Caption}"
+                                Text="Passwords, codes, copy-protection answers, where you left off…" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!--  Info card  -->
+                <Border
+                    Grid.Column="1"
+                    Padding="18"
+                    VerticalAlignment="Top"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="Details" />
+                        <TextBlock Style="{StaticResource Caption}" Text="DEVELOPER" />
+                        <TextBlock
+                            x:Name="DeveloperText"
+                            Margin="0,2,0,12"
+                            TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Caption}" Text="PUBLISHER" />
+                        <TextBlock
+                            x:Name="PublisherText"
+                            Margin="0,2,0,12"
+                            TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Caption}" Text="RELEASED" />
+                        <TextBlock
+                            x:Name="YearText"
+                            Margin="0,2,0,12" />
+                        <TextBlock Style="{StaticResource Caption}" Text="GENRE" />
+                        <TextBlock
+                            x:Name="GenreText"
+                            Margin="0,2,0,12"
+                            TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Caption}" Text="ADDED" />
+                        <TextBlock Margin="0,2,0,12" Text="{Binding AddedText}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="PROGRAM" />
+                        <TextBlock
+                            Margin="0,2,0,12"
+                            FontFamily="Consolas"
+                            Text="{Binding ExecutableText}"
+                            TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Caption}" Text="FOLDER (DRIVE C:)" />
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            Text="{Binding Model.GameFolder}"
+                            TextWrapping="Wrap" />
+                        <ui:Button
+                            Margin="0,16,0,0"
+                            HorizontalAlignment="Stretch"
+                            Click="OnSettings"
+                            Content="Edit details and settings"
+                            Icon="{ui:SymbolIcon Edit24}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

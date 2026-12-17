@@ -90,15 +90,6 @@ public static class OptionCatalog
         new Option("hercules", "Hercules"),
     };
 
-    public static readonly IReadOnlyList<Option> MemorySizes = new[]
-    {
-        new Option("4", "4 MB"),
-        new Option("8", "8 MB"),
-        new Option("16", "16 MB (recommended)"),
-        new Option("32", "32 MB"),
-        new Option("64", "64 MB"),
-    };
-
     public static readonly IReadOnlyList<Option> CpuCores = new[]
     {
         new Option("auto", "Automatic"),
@@ -115,13 +106,6 @@ public static class OptionCatalog
         new Option("486", "486"),
         new Option("pentium", "Pentium"),
         new Option("pentium_mmx", "Pentium MMX"),
-    };
-
-    public static readonly IReadOnlyList<Option> CycleSpeeds = new[]
-    {
-        new Option("auto", "Automatic (recommended)"),
-        new Option("max", "Maximum"),
-        new Option("fixed", "Fixed speed"),
     };
 
     /// <summary>Reference cycle values for common CPUs, shown as presets for the fixed speed mode.</summary>
@@ -150,10 +134,10 @@ public static class OptionCatalog
 
     public static readonly IReadOnlyList<Option> MidiDevices = new[]
     {
-        new Option("auto", "Automatic"),
+        new Option("port", "Windows MIDI (Microsoft GS Wavetable or your MIDI device)"),
         new Option("fluidsynth", "General MIDI (FluidSynth SoundFont)"),
         new Option("mt32", "Roland MT-32 (needs ROMs)"),
-        new Option("soundcanvas", "Roland Sound Canvas (needs ROMs)"),
+        new Option("soundcanvas", "Roland Sound Canvas SC-55 (needs ROMs)"),
         new Option("none", "None"),
     };
 

@@ -1,0 +1,184 @@
+<ui:FluentWindow
+    x:Class="DosBoxW11.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:views="clr-namespace:DosBoxW11.App.Views"
+    Title="DOSBox W11"
+    Width="1400"
+    Height="860"
+    MinWidth="1020"
+    MinHeight="640"
+    AllowDrop="True"
+    ExtendsContentIntoTitleBar="True"
+    WindowBackdropType="Mica"
+    WindowCornerPreference="Round"
+    WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="DOSBox W11 — Game Launcher">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/logo-128.png" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!--  Top navigation  -->
+        <Grid Grid.Row="1" Margin="16,2,16,10">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton
+                    x:Name="LibraryTab"
+                    Checked="OnLibraryTab"
+                    Content="LIBRARY"
+                    GroupName="Nav"
+                    IsChecked="True"
+                    Style="{StaticResource NavTab}" />
+                <RadioButton
+                    x:Name="SettingsTab"
+                    Checked="OnSettingsTab"
+                    Content="SETTINGS"
+                    GroupName="Nav"
+                    Style="{StaticResource NavTab}" />
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <ui:Button
+                    Margin="0,0,8,0"
+                    Appearance="Secondary"
+                    Click="OnAddFolder"
+                    Content="Add folder"
+                    Icon="{ui:SymbolIcon FolderAdd24}"
+                    ToolTip="Add a game folder (installed game, installer folder or GOG.com game)" />
+                <ui:Button
+                    Appearance="Primary"
+                    Click="OnAddFile"
+                    Content="Add game"
+                    Icon="{ui:SymbolIcon Add24}"
+                    ToolTip="Add a ZIP archive, CD image (ISO, CUE/BIN) or floppy image" />
+            </StackPanel>
+        </Grid>
+
+        <!--  Pages  -->
+        <Grid Grid.Row="2">
+            <views:LibraryPage x:Name="LibraryPage" />
+            <views:SettingsPage x:Name="SettingsPage" Visibility="Collapsed" />
+        </Grid>
+
+        <!--  Now playing bar  -->
+        <Border
+            x:Name="NowPlayingBar"
+            Grid.Row="3"
+            Padding="16,10"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+            BorderThickness="0,1,0,0"
+            Visibility="Collapsed">
+            <Grid>
+                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <Ellipse
+                        Width="10"
+                        Height="10"
+                        Margin="0,0,12,0"
+                        Fill="{StaticResource PlayBrush}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="14"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="NOW PLAYING" />
+                    <TextBlock
+                        x:Name="NowPlayingTitle"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        Text="{Binding Title}" />
+                    <TextBlock
+                        Margin="16,0,0,0"
+                        VerticalAlignment="Center"
+                        FontFamily="Consolas"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding SessionTimeText}" />
+                </StackPanel>
+                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                    <ui:Button
+                        Margin="0,0,8,0"
+                        Click="OnShowGame"
+                        Content="Show game"
+                        Icon="{ui:SymbolIcon Window24}" />
+                    <ui:Button
+                        Appearance="Danger"
+                        Click="OnStopGame"
+                        Content="Stop"
+                        Icon="{ui:SymbolIcon Stop24}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!--  Drag & drop hint  -->
+        <Border
+            x:Name="DropOverlay"
+            Grid.Row="1"
+            Grid.RowSpan="3"
+            Margin="16"
+            Background="#B0000000"
+            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+            BorderThickness="3"
+            CornerRadius="12"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:SymbolIcon
+                    HorizontalAlignment="Center"
+                    FontSize="64"
+                    Foreground="White"
+                    Symbol="ArrowDownload24" />
+                <TextBlock
+                    Margin="0,12,0,4"
+                    HorizontalAlignment="Center"
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Foreground="White"
+                    Text="Drop to add to your library" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Foreground="#CCFFFFFF"
+                    Text="Game folders, ZIP archives, CD images (ISO, CUE/BIN) and floppy images" />
+            </StackPanel>
+        </Border>
+
+        <!--  Toast notification  -->
+        <Border
+            x:Name="Toast"
+            Grid.Row="2"
+            Margin="0,0,0,24"
+            Padding="18,12"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" Opacity="0.4" ShadowDepth="4" />
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <ui:SymbolIcon
+                    Margin="0,0,10,0"
+                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                    Symbol="CheckmarkCircle24" />
+                <TextBlock
+                    x:Name="ToastText"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

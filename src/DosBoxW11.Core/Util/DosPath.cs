@@ -81,15 +81,19 @@ public static class DosPath
         }
 
         var words = sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        // An all-caps name ("MONKEY2", "THE DIG") is a DOS-style name: title-case every word.
+        // A mixed-case name ("My CD Game") is kept as written; only all-lowercase words are capitalised.
+        var allCaps = words.All(w => !w.Any(char.IsLower));
         for (var i = 0; i < words.Length; i++)
         {
             var w = words[i];
-            // Keep roman numerals and mixed-case words as they are; title-case all-caps / all-lower words.
-            if (IsRomanNumeral(w))
+            var uniformCase = w.All(ch => !char.IsLetter(ch) || char.IsUpper(ch)) || w.All(ch => !char.IsLetter(ch) || char.IsLower(ch));
+            if (i > 0 && IsRomanNumeral(w) && uniformCase)
             {
                 words[i] = w.ToUpperInvariant();
             }
-            else if (w.All(ch => !char.IsLetter(ch) || char.IsUpper(ch)) || w.All(ch => !char.IsLetter(ch) || char.IsLower(ch)))
+            else if (allCaps || w.All(ch => !char.IsLetter(ch) || char.IsLower(ch)))
             {
                 words[i] = char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant();
             }

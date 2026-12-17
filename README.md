@@ -1,0 +1,147 @@
+# DOSBox W11
+
+A Windows 11 game launcher for DOS games, in the spirit of Steam: add your game files once, then
+launch everything from a modern library with box art. No DOS prompt, no `mount c`, no `cd`.
+
+DOSBox W11 runs the games with [DOSBox Staging](https://www.dosbox-staging.org/), the actively
+maintained successor of the original DOSBox, and adds a Fluent / Mica Windows 11 interface around it.
+DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
+
+## Features
+
+**Library**
+- Steam-style library with a sidebar list, a cover grid, "Recently played", favourites, search, filters
+  and sorting.
+- A game page for each game with a hero banner, a big PLAY / INSTALL button, play time, last played,
+  screenshots, notes and details.
+- Play-time tracking, launch count and a "Now playing" bar with *Show game* and *Stop* buttons.
+- Custom cover and banner art, and desktop shortcuts that launch a game directly (`DOSBoxW11.exe --play <id>`).
+
+**Adding games** (Add folder, Add game, or drag and drop onto the window)
+- Game folders: the launcher finds the main program, the sound setup program and the installer
+  automatically. It ranks candidates and recognises launcher `.bat` files, so you can override its choice.
+- `.zip` archives: extracted into your games folder.
+- CD images (`.iso`, `.cue/.bin`, GOG `.ins/.gog`): read without mounting them, to find the installer.
+- Floppy images (`.img`, `.ima`, `.vfd`): multi-disk sets (`Disk 1`, `Disk 2`, …) are grouped together.
+- GOG.com DOS games: their `goggame-*.info` and `dosbox*.conf` files are imported, including mounts
+  and settings.
+
+**Install or play**
+- Games that need no install are ready to play at once.
+- Games that need installing get a guided install: the CD or floppy is mounted, the installer starts,
+  and you install to `C:`. Afterwards the launcher finds the installed game and asks you to confirm
+  the program to run. The CD image stays mounted for games that need it to play.
+- DOSBox exits when the game exits, so you go straight from the library to the game and back.
+
+**Multi-monitor control** (built for multi-monitor setups)
+- Choose which monitor games run on (default: the primary monitor).
+- The game window is held on that monitor: if Windows or the game moves it, it is moved back.
+- Optionally confine the mouse cursor to the game monitor while the game has focus.
+- Optionally minimise the launcher while you play.
+
+**Image enhancement** (DOSBox Staging 0.83)
+- Adaptive CRT shaders (`crt-auto`, arcade, sharp) plus sharp, nearest, bilinear, Catmull-Rom,
+  xBR and AdvMAME scaling.
+- Aspect-ratio correction, integer scaling, viewport options and CRT colour profiles.
+- De-dithering and de-interlacing for FMV games.
+- Brightness, contrast, gamma and saturation adjustments, and VSync.
+
+**Compatibility and sound**
+- Per-game emulation profiles: machine type (S3, ET4000, VGA, EGA, CGA, Tandy, Hercules…),
+  memory, CPU speed (auto, max, or fixed cycles with era presets), CPU core and type, and
+  3dfx Voodoo emulation.
+- Sound Blaster (up to SB16), Gravis Ultrasound and PC speaker. MIDI through Windows, Roland MT-32
+  (point it at your ROMs) or FluidSynth (point it at a SoundFont).
+- Per-game start-up commands, a fully custom autoexec, and raw DOSBox config overrides for edge cases.
+- A DOS prompt for any game, if you ever need one.
+
+**Other**
+- One-click download and update of DOSBox Staging from its official GitHub releases.
+- Dark, light or system theme.
+- Portable mode: put an empty `portable.txt` next to `DOSBoxW11.exe` and all data is kept in a
+  `Data` folder beside it. Otherwise data lives in `%LOCALAPPDATA%\DOSBoxW11`.
+
+## Getting it
+
+### Download a build
+
+Every push builds the app on GitHub Actions. Open the **Actions** tab, pick the latest *Build* run and
+download the `DOSBoxW11-win-x64` artifact. It contains `DOSBoxW11.exe` (self-contained, no .NET
+install needed) with DOSBox Staging bundled in `engine\staging`. Tagging a commit `v*` publishes a release.
+
+### Build it yourself (Windows)
+
+Requirements: .NET 8 SDK and PowerShell.
+
+```powershell
+.\scripts\build.ps1
+```
+
+The script runs the tests, publishes a self-contained `DOSBoxW11.exe`, downloads DOSBox Staging
+next to it and zips the result (`publish\DOSBoxW11` and `publish\DOSBoxW11.zip`). Options: `-NoEngine` skips the engine download and
+`-FrameworkDependent` makes a smaller exe that needs the .NET 8 desktop runtime.
+
+For development:
+
+```powershell
+dotnet build DosBoxW11.sln
+dotnet test tests\DosBoxW11.Core.Tests
+dotnet run --project src\DosBoxW11.App
+```
+
+## Using it
+
+1. On first start, if no DOSBox is found, click **Download DOSBox Staging** on the banner, or pick
+   an existing `dosbox.exe` in **Settings**.
+2. Click **Add folder** or **Add game**, or drop folders, zips, ISOs or floppy images onto the window.
+3. Check the detected title, program and cover, and choose **Ready to play** or **Needs installing**.
+   You can also copy the game into your games folder.
+4. Press **PLAY** or **INSTALL**.
+
+While a game is running (these are DOSBox Staging keys):
+
+| Key | Action |
+| --- | --- |
+| `Alt+Enter` | Toggle fullscreen |
+| `Ctrl+F10` | Release or capture the mouse |
+| `Ctrl+F5` | Take a screenshot (shown on the game page) |
+| `Ctrl+F1` | Key mapper |
+| `Ctrl+F9` | Close DOSBox |
+| `Alt+Pause` | Pause |
+
+## Project layout
+
+```
+src/DosBoxW11.Core     Engine-independent logic (net8.0, cross-platform, unit tested)
+  Detection/           Executable ranking, ISO9660/FAT12 readers, GOG/dosbox.conf import, game import
+  Engine/              Config builder (Staging / DOSBox-X / classic), launch plans, engine detection
+  Library/             JSON library and settings storage, data paths, portable mode
+  Models/, Util/       Game and settings models, option catalogue, DOS path and INI helpers
+src/DosBoxW11.App      WPF app (WPF-UI Fluent controls): views, dialogs, launcher, monitor guard
+tests/                 xUnit tests for the core
+scripts/               build.ps1, fetch-engine.ps1
+```
+
+## How it works
+
+For each launch, the app writes a dedicated config (`Data\configs\<game-id>.conf`). It then starts the
+engine with that config only (`--noprimaryconf --nolocalconf --conf …` for Staging), so your other
+DOSBox settings are never touched. The generated `[autoexec]` mounts the game folder as `C:`
+and any CD (`D:`) or floppy (`A:`) images, runs the start-up commands, changes to the program's folder,
+starts the program and exits DOSBox when it ends. If a folder name is not a valid 8.3 DOS name,
+`C:` is mounted directly at the program's folder.
+
+SDL lists the Windows primary monitor first, so the selected monitor is passed to DOSBox as its
+`display`. A small window guard in the launcher then watches the game's windows and keeps them, and
+optionally the cursor, on that monitor.
+
+## Licence and credits
+
+DOSBox W11 is a launcher. It contains no emulator code and starts the emulator as a separate program.
+
+- [DOSBox Staging](https://github.com/dosbox-staging/dosbox-staging) is licensed under the GNU GPL v2.0
+  or later. Build packages bundle it unmodified, in `engine\staging`, with its own licence files.
+- [DOSBox](https://www.dosbox.com/) by the DOSBox Team, and [DOSBox-X](https://dosbox-x.com/).
+- [WPF-UI](https://github.com/lepoco/wpfui) (MIT) for the Fluent controls.
+
+You must own the games you add. The launcher does not download games.

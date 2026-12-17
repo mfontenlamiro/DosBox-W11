@@ -84,8 +84,8 @@ public sealed class GameSettings
     /// <summary>Gravis UltraSound.</summary>
     public bool GravisUltrasound { get; set; }
 
-    /// <summary><c>[midi] mididevice</c>: auto, fluidsynth, mt32, soundcanvas, none.</summary>
-    public string MidiDevice { get; set; } = "auto";
+    /// <summary><c>[midi] mididevice</c>: port (host MIDI), fluidsynth, mt32, soundcanvas, none.</summary>
+    public string MidiDevice { get; set; } = "port";
 
     public bool PcSpeaker { get; set; } = true;
 

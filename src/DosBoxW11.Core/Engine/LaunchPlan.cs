@@ -73,7 +73,7 @@ public static partial class LaunchPlanBuilder
 
         if (mode == LaunchMode.Install)
         {
-            AddInstallCommands(game, lines, warnings, preLaunch);
+            AddInstallCommands(game, engine, lines, warnings, preLaunch);
             return lines;
         }
 
@@ -130,7 +130,7 @@ public static partial class LaunchPlanBuilder
             lines.Add($"mount c {DosPath.Quote(mountRoot)}");
         }
 
-        AddMediaMounts(game, lines);
+        AddMediaMounts(game, engine, lines);
         AddPreLaunch(preLaunch, lines);
 
         var drive = programDrive ?? "C";
@@ -210,7 +210,7 @@ public static partial class LaunchPlanBuilder
         }
     }
 
-    private static void AddInstallCommands(Game game, List<string> lines, List<string> warnings, string? preLaunch)
+    private static void AddInstallCommands(Game game, EngineKind engine, List<string> lines, List<string> warnings, string? preLaunch)
     {
         lines.Add($"mount c {DosPath.Quote(game.GameFolder)}");
 
@@ -219,8 +219,8 @@ public static partial class LaunchPlanBuilder
         {
             var images = string.Join(' ', game.InstallImages.Select(DosPath.Quote));
             lines.Add(game.InstallMedia == InstallMediaKind.Floppy
-                ? $"imgmount a {images} -t floppy"
-                : $"imgmount d {images} -t iso");
+                ? $"{ImageMount(engine)} a {images} -t floppy"
+                : $"{ImageMount(engine)} d {images} -t iso");
         }
         else if (!string.IsNullOrWhiteSpace(game.InstallSourceFolder))
         {
@@ -252,11 +252,14 @@ public static partial class LaunchPlanBuilder
         lines.Add("exit");
     }
 
-    private static void AddMediaMounts(Game game, List<string> lines)
+    /// <summary>DOSBox Staging 0.83+ mounts images with MOUNT (IMGMOUNT is deprecated); other engines use IMGMOUNT.</summary>
+    private static string ImageMount(EngineKind engine) => engine == EngineKind.Staging ? "mount" : "imgmount";
+
+    private static void AddMediaMounts(Game game, EngineKind engine, List<string> lines)
     {
         if (game.CdImages.Count > 0)
         {
-            lines.Add($"imgmount d {string.Join(' ', game.CdImages.Select(DosPath.Quote))} -t iso");
+            lines.Add($"{ImageMount(engine)} d {string.Join(' ', game.CdImages.Select(DosPath.Quote))} -t iso");
         }
         else if (!string.IsNullOrWhiteSpace(game.CdFolder))
         {
@@ -265,7 +268,7 @@ public static partial class LaunchPlanBuilder
 
         if (game.FloppyImages.Count > 0)
         {
-            lines.Add($"imgmount a {string.Join(' ', game.FloppyImages.Select(DosPath.Quote))} -t floppy");
+            lines.Add($"{ImageMount(engine)} a {string.Join(' ', game.FloppyImages.Select(DosPath.Quote))} -t floppy");
         }
     }
 

@@ -22,6 +22,9 @@ public class DetectionTests
     [InlineData("DOOM", "Doom")]
     [InlineData("ultima_vii", "Ultima VII")]
     [InlineData("Commander Keen", "Commander Keen")]
+    [InlineData("My CD Game", "My CD Game")]
+    [InlineData("THE DIG", "The Dig")]
+    [InlineData("space quest iv", "Space Quest IV")]
     public void MakesReadableTitles(string raw, string expected) => Assert.Equal(expected, DosPath.ToTitle(raw));
 
     [Fact]
@@ -41,6 +44,13 @@ public class DetectionTests
         Assert.Equal("SETUP.EXE", ExecutableScanner.BestSetup(ranked)!.RelativePath);
         Assert.Equal("INSTALL.EXE", ExecutableScanner.BestInstaller(ranked)!.RelativePath);
         Assert.Equal(ExecutableRole.Utility, ranked.Single(c => c.FileName == "DOS4GW.EXE").Role);
+    }
+
+    [Fact]
+    public void FallsBackToUtilityWhenNothingLooksLikeAGame()
+    {
+        var files = new[] { new MediaFile("VIEWER.EXE", 90_000), new MediaFile("SETUP.EXE", 30_000) };
+        Assert.Equal("VIEWER.EXE", ExecutableScanner.BestGame(ExecutableScanner.Rank(files, "x"))!.RelativePath);
     }
 
     [Fact]

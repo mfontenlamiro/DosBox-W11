@@ -69,8 +69,11 @@ public class LaunchTests
         game.CdImages.AddRange(new[] { @"D:\Isos\disc1.cue", @"D:\Isos\disc2.cue" });
         game.FloppyImages.Add(@"D:\Floppies\boot.img");
         var lines = LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Play, EngineKind.Staging);
-        Assert.Contains("imgmount d \"D:\\Isos\\disc1.cue\" \"D:\\Isos\\disc2.cue\" -t iso", lines);
-        Assert.Contains("imgmount a \"D:\\Floppies\\boot.img\" -t floppy", lines);
+        Assert.Contains("mount d \"D:\\Isos\\disc1.cue\" \"D:\\Isos\\disc2.cue\" -t iso", lines);
+        Assert.Contains("mount a \"D:\\Floppies\\boot.img\" -t floppy", lines);
+
+        var legacy = LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Play, EngineKind.DosBoxX);
+        Assert.Contains("imgmount d \"D:\\Isos\\disc1.cue\" \"D:\\Isos\\disc2.cue\" -t iso", legacy);
     }
 
     [Fact]
@@ -100,7 +103,7 @@ public class LaunchTests
         {
             "@echo off",
             "mount c \"C:\\Games\\X-COM\"",
-            "imgmount d \"E:\\xcom.iso\" -t iso",
+            "mount d \"E:\\xcom.iso\" -t iso",
             "D:",
             "INSTALL.EXE",
             "exit",
@@ -113,7 +116,7 @@ public class LaunchTests
         var game = new Game { GameFolder = @"C:\G", InstallMedia = InstallMediaKind.Floppy, InstallerExecutable = "INSTALL.EXE" };
         game.InstallImages.AddRange(new[] { @"C:\d1.img", @"C:\d2.img" });
         var lines = LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.Staging);
-        Assert.Contains("imgmount a \"C:\\d1.img\" \"C:\\d2.img\" -t floppy", lines);
+        Assert.Contains("mount a \"C:\\d1.img\" \"C:\\d2.img\" -t floppy", lines);
         Assert.Contains("A:", lines);
     }
 

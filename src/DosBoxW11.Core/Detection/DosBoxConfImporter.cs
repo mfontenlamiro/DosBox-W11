@@ -292,7 +292,7 @@ public static class DosBoxConfImporter
                         "mt32" => "mt32",
                         "fluidsynth" => "fluidsynth",
                         "none" => "none",
-                        _ => "auto",
+                        _ => "port",
                     };
                     result.HasSettings = true;
                     break;
