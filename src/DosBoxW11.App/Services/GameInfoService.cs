@@ -220,22 +220,22 @@ public sealed class GameInfoService
     /// Identifies every game that has never been looked up (for example games added before this feature
     /// existed) and downloads its information. Only confident matches are applied.
     /// </summary>
-    public async Task<int> IdentifyLibraryAsync(bool onlyNew, CancellationToken ct = default)
+    public async Task<int> IdentifyLibraryAsync(bool onlyNew, CancellationToken ct = default, IProgress<string>? progress = null)
     {
+        progress?.Report("Loading the DOS game database…");
         if (await GetDatabaseAsync() is null)
         {
             return 0;
         }
 
         var updated = 0;
-        foreach (var vm in _state.Games.ToList())
+        var todo = _state.Games.Where(g => !onlyNew || g.Model.InfoCheckedUtc is null).ToList();
+        for (var i = 0; i < todo.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
+            var vm = todo[i];
             var game = vm.Model;
-            if (onlyNew && game.InfoCheckedUtc is not null)
-            {
-                continue;
-            }
+            progress?.Report($"Recognising games {i + 1} of {todo.Count}: {game.Title}");
 
             if (game.DatabaseName is null)
             {

@@ -15,6 +15,7 @@ public partial class MainWindow : FluentWindow
     {
         InitializeComponent();
         Instance = this;
+        Activity.Changed += UpdateActivity;
 
         _toastTimer.Tick += (_, _) =>
         {
@@ -49,13 +50,17 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
+        using var activity = Activity.Begin("Recognising your games…", canCancel: true);
         try
         {
-            var updated = await state.Info.IdentifyLibraryAsync(onlyNew: true);
+            var updated = await state.Info.IdentifyLibraryAsync(onlyNew: true, activity.Token, new Progress<string>(activity.Report));
             if (updated > 0)
             {
                 ShowToast(updated == 1 ? "Downloaded cover art and information for 1 game." : $"Downloaded cover art and information for {updated} games.");
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
@@ -103,6 +108,27 @@ public partial class MainWindow : FluentWindow
     }
 
     private async void OnAddFolder(object sender, RoutedEventArgs e) => await GameActions.AddFolderAsync(this);
+
+    private async void OnImportCollection(object sender, RoutedEventArgs e) => await GameActions.ImportCollectionAsync(this);
+
+    /// <summary>Shows the spinning activity indicator while the launcher works in the background.</summary>
+    private void UpdateActivity()
+    {
+        var current = Activity.Current;
+        ActivityPanel.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
+        if (current is null)
+        {
+            return;
+        }
+
+        ActivityText.Text = current.Text;
+        ActivityText.ToolTip = current.Text;
+        var others = Activity.Count - 1;
+        ActivityCount.Text = others > 0 ? $"(+{others} more)" : string.Empty;
+        ActivityCancel.Visibility = current.CanCancel ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnCancelActivity(object sender, RoutedEventArgs e) => Activity.Current?.Cancel();
 
     private async void OnAddFile(object sender, RoutedEventArgs e) => await GameActions.AddFilesAsync(this);
 

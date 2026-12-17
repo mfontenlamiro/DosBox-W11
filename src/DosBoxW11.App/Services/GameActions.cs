@@ -27,6 +27,181 @@ public static class GameActions
         }
     }
 
+    /// <summary>Adds every game in a folder of games, without asking about each one.</summary>
+    public static async Task ImportCollectionAsync(Window owner)
+    {
+        var folder = Prompts.PickFolder(owner, "Choose the folder that holds your games");
+        if (folder is not null)
+        {
+            await ImportCollectionAsync(owner, folder, found: null);
+        }
+    }
+
+    public static async Task ImportCollectionAsync(Window owner, string folder, IReadOnlyList<CollectionEntry>? found)
+    {
+        IReadOnlyList<CollectionEntry> entries;
+        using (var scan = Activity.Begin($"Looking for games in {Path.GetFileName(folder.TrimEnd('\\', '/'))}…", canCancel: true))
+        {
+            try
+            {
+                entries = found ?? await Task.Run(() => CollectionScanner.FindGames(folder, scan.Token), scan.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+
+        var library = State.Games.Select(g => g.Model).ToList();
+        var fresh = entries.Where(e => !CollectionScanner.IsInLibrary(e, library)).ToList();
+        if (fresh.Count == 0)
+        {
+            await Prompts.InfoAsync("No new games found", entries.Count == 0
+                ? $"No DOS games were found in '{folder}'. Games are recognised by their programs (.exe, .com, .bat), ZIP archives, CD images and floppy images."
+                : $"All {entries.Count} games in '{folder}' are already in your library.");
+            return;
+        }
+
+        var already = entries.Count - fresh.Count;
+        if (!await Prompts.ConfirmAsync(
+                fresh.Count == 1 ? "Add 1 game?" : $"Add {fresh.Count} games?",
+                $"Found {fresh.Count} new game(s) in '{folder}'" + (already > 0 ? $" ({already} already in your library)" : string.Empty) + ".\n\n"
+                + "Each game is recognised and added automatically. Games that still need installing are added as 'Not installed' — install them later from their page. "
+                + "You can keep using the launcher while this runs.",
+                fresh.Count == 1 ? "Add game" : $"Add {fresh.Count} games"))
+        {
+            return;
+        }
+
+        var added = new List<GameViewModel>();
+        var skipped = new List<string>();
+        var needInstall = 0;
+        var cancelled = false;
+        using (var activity = Activity.Begin("Loading the DOS game database…", canCancel: true))
+        {
+            var db = await State.Info.GetDatabaseAsync();
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < fresh.Count; i++)
+            {
+                if (activity.Token.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
+
+                var entry = fresh[i];
+                activity.Report($"Adding games {i + 1} of {fresh.Count}: {entry.Name}");
+                string? extracted = null;
+                try
+                {
+                    ImportAnalysis analysis;
+                    if (entry.Kind == SourceKind.Archive)
+                    {
+                        Directory.CreateDirectory(State.GamesFolder);
+                        var title = DosPath.ToTitle(Path.GetFileNameWithoutExtension(entry.Path));
+                        extracted = DosPath.UniqueFolder(State.GamesFolder, DosPath.SafeFolderName(title));
+                        var target = extracted;
+                        await GameImporter.ExtractArchiveAsync(entry.Path, target, null, activity.Token);
+                        analysis = await Task.Run(() => GameImporter.AnalyzeFolder(target));
+                        analysis.SuggestedTitle = title;
+                    }
+                    else
+                    {
+                        analysis = await Task.Run(() => GameImporter.Analyze(entry.Path));
+                    }
+
+                    var identity = db is null ? IdentifyResult.None : await Task.Run(() => GameIdentifier.Identify(db, analysis));
+                    var game = CollectionScanner.CreateAutomatically(analysis, identity, State.GamesFolder, reserved);
+                    if (game is null)
+                    {
+                        skipped.Add(entry.Name);
+                        TryDeleteFolder(extracted);
+                        continue;
+                    }
+
+                    if (game.Status == GameStatus.NeedsInstall)
+                    {
+                        needInstall++;
+                    }
+
+                    added.Add(State.AddGame(game));
+                }
+                catch (OperationCanceledException)
+                {
+                    TryDeleteFolder(extracted);
+                    cancelled = true;
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException)
+                {
+                    TryDeleteFolder(extracted);
+                    skipped.Add($"{entry.Name} ({ex.Message})");
+                }
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            MainWindow.Instance?.ShowLibrary();
+        }
+
+        var message = (added.Count == 1 ? "Added 1 game" : $"Added {added.Count} games") + (cancelled ? " before you stopped the import." : ".");
+        if (needInstall > 0)
+        {
+            message += $"\n\n{needInstall} of them need installing: open the game and click INSTALL.";
+        }
+
+        if (skipped.Count > 0)
+        {
+            message += $"\n\nNot added (no DOS program or installer found):\n• " + string.Join("\n• ", skipped.Take(15)) + (skipped.Count > 15 ? $"\n…and {skipped.Count - 15} more" : string.Empty);
+        }
+
+        var unrecognised = added.Count(g => g.Model.DatabaseName is null);
+        if (unrecognised > 0)
+        {
+            message += $"\n\n{unrecognised} game(s) were not recognised and keep their folder name. Use More → Identify game on their page to fix the name.";
+        }
+
+        await Prompts.InfoAsync("Folder added", message);
+        if (State.Settings.DownloadGameInfo)
+        {
+            _ = DownloadInfoForAsync(added);
+        }
+    }
+
+    /// <summary>Downloads artwork and descriptions for several games, one after another, showing progress.</summary>
+    private static async Task DownloadInfoForAsync(IReadOnlyList<GameViewModel> games)
+    {
+        var todo = games.Where(g => g.Model.DatabaseName is not null).ToList();
+        if (todo.Count == 0)
+        {
+            return;
+        }
+
+        var done = 0;
+        using var activity = Activity.Begin("Downloading cover art…", canCancel: true);
+        for (var i = 0; i < todo.Count && !activity.Token.IsCancellationRequested; i++)
+        {
+            activity.Report($"Downloading cover art {i + 1} of {todo.Count}: {todo[i].Title}");
+            try
+            {
+                if (await State.Info.DownloadInfoAsync(todo[i], replaceArt: false, activity.Token) is not null)
+                {
+                    done++;
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine(ex);
+            }
+        }
+
+        if (done > 0)
+        {
+            MainWindow.Instance?.ShowToast(done == 1 ? "Downloaded cover art and details for 1 game." : $"Downloaded cover art and details for {done} games.");
+        }
+    }
+
     public static async Task AddFilesAsync(Window owner)
     {
         var files = Prompts.PickFiles(owner, "Choose a game (ZIP, CD image or floppy image)", Prompts.GameFileFilter, multiple: true);
@@ -48,6 +223,13 @@ public static class GameActions
 
         foreach (var path in list)
         {
+            // A folder that holds many games is imported as a whole.
+            if (Directory.Exists(path) && await FindCollectionAsync(path) is { } games)
+            {
+                await ImportCollectionAsync(owner, path, games);
+                continue;
+            }
+
             if (Path.GetExtension(path).ToLowerInvariant() is ".bin" or ".gog"
                 && cueStems.Contains(Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, Path.GetFileNameWithoutExtension(path))))
             {
@@ -69,6 +251,31 @@ public static class GameActions
             {
                 handledFloppies.UnionWith(floppies);
             }
+        }
+    }
+
+    /// <summary>The games in <paramref name="folder"/> when it is a folder of several games, otherwise null.</summary>
+    private static async Task<IReadOnlyList<CollectionEntry>?> FindCollectionAsync(string folder)
+    {
+        using var activity = Activity.Begin($"Looking at {Path.GetFileName(folder.TrimEnd('\\', '/'))}…", canCancel: true);
+        try
+        {
+            return await Task.Run(
+                () =>
+                {
+                    if (CollectionScanner.LooksLikeGame(folder))
+                    {
+                        return null;
+                    }
+
+                    var games = CollectionScanner.FindGames(folder, activity.Token);
+                    return games.Count >= 2 ? games : null;
+                },
+                activity.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
         }
     }
 
@@ -194,9 +401,10 @@ public static class GameActions
 
     private static async Task DownloadInfoInBackgroundAsync(GameViewModel vm)
     {
+        using var activity = Activity.Begin($"Downloading cover art for {vm.Title}…", canCancel: true);
         try
         {
-            var found = await State.Info.DownloadInfoAsync(vm, replaceArt: false);
+            var found = await State.Info.DownloadInfoAsync(vm, replaceArt: false, activity.Token);
             if (found is not null)
             {
                 MainWindow.Instance?.ShowToast($"Downloaded {found} for {vm.Title}.");

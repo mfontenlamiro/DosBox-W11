@@ -219,6 +219,8 @@ public partial class LibraryPage : UserControl
 
     private async void OnAddFolder(object sender, RoutedEventArgs e) => await GameActions.AddFolderAsync(Window.GetWindow(this)!);
 
+    private async void OnImportCollection(object sender, RoutedEventArgs e) => await GameActions.ImportCollectionAsync(Window.GetWindow(this)!);
+
     private async void OnAddFile(object sender, RoutedEventArgs e) => await GameActions.AddFilesAsync(Window.GetWindow(this)!);
 
     private void OnEngineSettings(object sender, RoutedEventArgs e) => MainWindow.Instance?.ShowSettings();

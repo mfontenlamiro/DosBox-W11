@@ -17,7 +17,10 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - Play-time tracking, launch count and a "Now playing" bar with *Show game* and *Stop* buttons.
 - Custom cover and banner art, and desktop shortcuts that launch a game directly (`DOSBoxW11.exe --play <id>`).
 
-**Adding games** (Add folder, Add game, or drag and drop onto the window)
+**Adding games** (Add folder of games, Add folder, Add game, or drag and drop onto the window)
+- Folders of games: choose a folder such as `D:\Games` and every game in it is found and added
+  at once (game folders, category sub-folders, ZIPs, CD images and floppy sets). A spinning indicator
+  at the top of the window shows what the launcher is doing, with a button to stop.
 - Game folders: the launcher finds the main program, the sound setup program and the installer
   automatically. It ranks candidates and recognises launcher `.bat` files, so you can override its choice.
 - `.zip` archives: extracted into your games folder.

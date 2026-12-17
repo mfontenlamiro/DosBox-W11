@@ -46,13 +46,59 @@
                     Style="{StaticResource NavTab}" />
             </StackPanel>
             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <!--  Activity indicator: shown while the launcher is working in the background  -->
+                <Border
+                    x:Name="ActivityPanel"
+                    Margin="0,0,12,0"
+                    Padding="10,4,4,4"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="16"
+                    Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:ProgressRing
+                            Width="20"
+                            Height="20"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            IsIndeterminate="True" />
+                        <TextBlock
+                            x:Name="ActivityText"
+                            MaxWidth="300"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            x:Name="ActivityCount"
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <ui:Button
+                            x:Name="ActivityCancel"
+                            Margin="6,0,0,0"
+                            Padding="6"
+                            Appearance="Transparent"
+                            Click="OnCancelActivity"
+                            Icon="{ui:SymbolIcon Dismiss24}"
+                            ToolTip="Stop" />
+                    </StackPanel>
+                </Border>
+                <ui:Button
+                    Margin="0,0,8,0"
+                    Appearance="Secondary"
+                    Click="OnImportCollection"
+                    Content="Add folder of games"
+                    Icon="{ui:SymbolIcon Library24}"
+                    ToolTip="Choose a folder that holds many games (for example D:\Games). Every game in it is added automatically." />
                 <ui:Button
                     Margin="0,0,8,0"
                     Appearance="Secondary"
                     Click="OnAddFolder"
                     Content="Add folder"
                     Icon="{ui:SymbolIcon FolderAdd24}"
-                    ToolTip="Add a game folder (installed game, installer folder or GOG.com game)" />
+                    ToolTip="Add one game folder (installed game, installer folder or GOG.com game)" />
                 <ui:Button
                     Appearance="Primary"
                     Click="OnAddFile"
