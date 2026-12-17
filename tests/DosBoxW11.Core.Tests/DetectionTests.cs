@@ -1,0 +1,189 @@
+using DosBoxW11.Core.Detection;
+using DosBoxW11.Core.Models;
+using DosBoxW11.Core.Util;
+
+namespace DosBoxW11.Core.Tests;
+
+public class DetectionTests
+{
+    [Theory]
+    [InlineData("DOOM.EXE", true)]
+    [InlineData("doom", true)]
+    [InlineData("MONKEY~1", true)]
+    [InlineData("Monkey Island", false)]
+    [InlineData("LONGNAME1.EXE", false)]
+    [InlineData("A.B.C", false)]
+    [InlineData("GAME.TOOL", false)]
+    [InlineData("", false)]
+    public void Validates83Names(string name, bool expected) => Assert.Equal(expected, DosPath.IsValid83(name));
+
+    [Theory]
+    [InlineData("monkey_island-2", "Monkey Island 2")]
+    [InlineData("DOOM", "Doom")]
+    [InlineData("ultima_vii", "Ultima VII")]
+    [InlineData("Commander Keen", "Commander Keen")]
+    public void MakesReadableTitles(string raw, string expected) => Assert.Equal(expected, DosPath.ToTitle(raw));
+
+    [Fact]
+    public void PicksMainGameOverSetupAndUtilities()
+    {
+        var files = new[]
+        {
+            new MediaFile("SETUP.EXE", 40_000),
+            new MediaFile("DOOM.EXE", 700_000),
+            new MediaFile("DOS4GW.EXE", 260_000),
+            new MediaFile("README.EXE", 30_000),
+            new MediaFile("INSTALL.EXE", 50_000),
+        };
+
+        var ranked = ExecutableScanner.Rank(files, "Doom");
+        Assert.Equal("DOOM.EXE", ExecutableScanner.BestGame(ranked)!.RelativePath);
+        Assert.Equal("SETUP.EXE", ExecutableScanner.BestSetup(ranked)!.RelativePath);
+        Assert.Equal("INSTALL.EXE", ExecutableScanner.BestInstaller(ranked)!.RelativePath);
+        Assert.Equal(ExecutableRole.Utility, ranked.Single(c => c.FileName == "DOS4GW.EXE").Role);
+    }
+
+    [Fact]
+    public void PrefersLauncherBatchFiles()
+    {
+        var files = new[]
+        {
+            new MediaFile("PLAY.BAT", 100),
+            new MediaFile("ENGINE.EXE", 30_000),
+        };
+
+        var best = ExecutableScanner.BestGame(ExecutableScanner.Rank(files, "Something"));
+        Assert.Equal("PLAY.BAT", best!.RelativePath);
+    }
+
+    [Fact]
+    public void PrefersExecutableMatchingFolderName()
+    {
+        var files = new[]
+        {
+            new MediaFile("TOOLS.EXE", 400_000),
+            new MediaFile("KEEN4E.EXE", 200_000),
+        };
+
+        var best = ExecutableScanner.BestGame(ExecutableScanner.Rank(files, "keen4"));
+        Assert.Equal("KEEN4E.EXE", best!.RelativePath);
+    }
+
+    [Theory]
+    [InlineData(2048, 0)]
+    [InlineData(2352, 16)]
+    [InlineData(2352, 24)]
+    public void ReadsIsoFileListInAllSectorLayouts(int sectorSize, int offset)
+    {
+        var iso = ImageBuilders.BuildIso(
+            new[] { ("INSTALL.EXE", 50_000), ("README.TXT", 2000) },
+            "GAME",
+            new[] { ("GAME.EXE", 600_000) },
+            sectorSize,
+            offset);
+
+        using var ms = new MemoryStream(iso);
+        var files = DiscImageReader.ListFiles(ms);
+        Assert.Contains(files, f => f.RelativePath == "INSTALL.EXE" && f.Size == 50_000);
+        Assert.Contains(files, f => f.RelativePath == "README.TXT");
+        Assert.Contains(files, f => f.RelativePath == "GAME\\GAME.EXE");
+    }
+
+    [Fact]
+    public void AnalyzesCueBinImageAndFindsInstaller()
+    {
+        using var tmp = new TempDir();
+        var bin = Path.Combine(tmp.Path, "Space Quest 4.bin");
+        File.WriteAllBytes(bin, ImageBuilders.BuildIso(new[] { ("INSTALL.EXE", 50_000), ("SIERRA.EXE", 300_000) }, sectorSize: 2352, offset: 16));
+        var cue = tmp.File("Space Quest 4.cue", text: "FILE \"Space Quest 4.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n");
+
+        var analysis = GameImporter.Analyze(cue);
+        Assert.Equal(SourceKind.CdImage, analysis.Kind);
+        Assert.True(analysis.NeedsInstall);
+        Assert.Equal("INSTALL.EXE", analysis.SuggestedInstaller!.RelativePath);
+        Assert.Equal("Space Quest 4", analysis.SuggestedTitle);
+        Assert.Equal(cue, analysis.CdImages.Single());
+    }
+
+    [Fact]
+    public void ReadsFloppyRootDirectory()
+    {
+        var img = ImageBuilders.BuildFloppy(new[] { ("INSTALL", "EXE", 30_000), ("DISK1", "", 0), ("GAME", "DAT", 400_000) });
+        var files = DiscImageReader.ListFloppyFiles(img);
+        Assert.Equal(new[] { "INSTALL.EXE", "DISK1", "GAME.DAT" }, files.Select(f => f.RelativePath));
+    }
+
+    [Fact]
+    public void GroupsMultiDiskFloppySets()
+    {
+        using var tmp = new TempDir();
+        var disk = ImageBuilders.BuildFloppy(new[] { ("INSTALL", "EXE", 30_000) });
+        File.WriteAllBytes(Path.Combine(tmp.Path, "Lemmings (Disk 1).img"), disk);
+        File.WriteAllBytes(Path.Combine(tmp.Path, "Lemmings (Disk 2).img"), disk);
+        File.WriteAllBytes(Path.Combine(tmp.Path, "Other.img"), disk);
+
+        var a = GameImporter.Analyze(Path.Combine(tmp.Path, "Lemmings (Disk 2).img"));
+        Assert.Equal(SourceKind.FloppyImage, a.Kind);
+        Assert.Equal("Lemmings", a.SuggestedTitle);
+        Assert.Equal(2, a.FloppyImages.Count);
+        Assert.EndsWith("(Disk 1).img", a.FloppyImages[0]);
+        Assert.True(a.NeedsInstall);
+    }
+
+    [Fact]
+    public void AnalyzesReadyToPlayFolder()
+    {
+        using var tmp = new TempDir();
+        var folder = tmp.Dir("COMMANDER KEEN");
+        tmp.File("COMMANDER KEEN/KEEN1.EXE", 90_000);
+        tmp.File("COMMANDER KEEN/README.EXE", 10_000);
+        tmp.File("COMMANDER KEEN/cover.jpg", 10);
+
+        var a = GameImporter.Analyze(folder);
+        Assert.False(a.NeedsInstall);
+        Assert.Equal("KEEN1.EXE", a.SuggestedGame!.RelativePath);
+        Assert.EndsWith("cover.jpg", a.CoverImage);
+        Assert.Equal("Commander Keen", a.SuggestedTitle);
+    }
+
+    [Fact]
+    public void DetectsInstallerFolder()
+    {
+        using var tmp = new TempDir();
+        var folder = tmp.Dir("XCOM_CD");
+        tmp.File("XCOM_CD/INSTALL.EXE", 60_000);
+        tmp.File("XCOM_CD/GAME.CAB", 6_000_000);
+
+        var a = GameImporter.Analyze(folder);
+        Assert.True(a.NeedsInstall);
+        Assert.Equal("INSTALL.EXE", a.SuggestedInstaller!.RelativePath);
+
+        var game = GameImporter.CreateGame(a, "X-COM", Path.Combine(tmp.Path, "Installed"), true, null, null, "INSTALL.EXE");
+        Assert.Equal(GameStatus.NeedsInstall, game.Status);
+        Assert.Equal(folder, game.InstallSourceFolder);
+        Assert.Equal(folder, game.CdFolder);
+    }
+
+    [Fact]
+    public async Task ExtractsZipFlatteningSingleTopFolder()
+    {
+        using var tmp = new TempDir();
+        var src = tmp.Dir("src/PRINCE");
+        tmp.File("src/PRINCE/PRINCE.EXE", 100);
+        tmp.File("src/PRINCE/DATA/LEVEL1.DAT", 100);
+        var zip = Path.Combine(tmp.Path, "prince.zip");
+        System.IO.Compression.ZipFile.CreateFromDirectory(Path.Combine(tmp.Path, "src"), zip);
+
+        var dest = Path.Combine(tmp.Path, "out");
+        await GameImporter.ExtractArchiveAsync(zip, dest);
+        Assert.True(File.Exists(Path.Combine(dest, "PRINCE.EXE")));
+        Assert.True(File.Exists(Path.Combine(dest, "DATA", "LEVEL1.DAT")));
+    }
+
+    [Fact]
+    public void NaturalSortOrdersDiskNumbers()
+    {
+        var list = new[] { "Disk 10.img", "Disk 2.img", "Disk 1.img" }.OrderBy(x => x, NaturalStringComparer.Instance).ToArray();
+        Assert.Equal(new[] { "Disk 1.img", "Disk 2.img", "Disk 10.img" }, list);
+    }
+}

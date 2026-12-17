@@ -1,0 +1,69 @@
+namespace DosBoxW11.Core.Models;
+
+/// <summary>Which DOSBox flavour the launcher drives.</summary>
+public enum EngineKind
+{
+    /// <summary>DOSBox Staging: modern, maintained fork with CRT shaders, image adjustments, MT-32, Voodoo (recommended).</summary>
+    Staging,
+
+    /// <summary>DOSBox-X: best compatibility for Windows 3.x / 9x era software and long file names.</summary>
+    DosBoxX,
+
+    /// <summary>The original DOSBox 0.74.</summary>
+    Classic,
+}
+
+public enum AppTheme
+{
+    System,
+    Dark,
+    Light,
+}
+
+/// <summary>Global launcher settings.</summary>
+public sealed class AppSettings
+{
+    /// <summary>Path to the engine executable (dosbox.exe / dosbox-x.exe). Empty means auto-detect.</summary>
+    public string? EnginePath { get; set; }
+
+    /// <summary>Engine flavour. Null means detect from the executable.</summary>
+    public EngineKind? EngineKindOverride { get; set; }
+
+    /// <summary>Folder where archives are extracted and games are installed. Empty means the default data folder.</summary>
+    public string? GamesFolder { get; set; }
+
+    /// <summary>
+    /// Index of the monitor games run on, in the order SDL enumerates them on Windows
+    /// (the primary monitor is always 0). Default: primary monitor.
+    /// </summary>
+    public int GameDisplayIndex { get; set; }
+
+    /// <summary>Watch the game window and move it back to the game monitor if it ever appears elsewhere.</summary>
+    public bool KeepGameOnGameMonitor { get; set; } = true;
+
+    /// <summary>Confine the mouse cursor to the game monitor while the game window has focus.</summary>
+    public bool ConfineCursorToGameMonitor { get; set; } = true;
+
+    /// <summary>Minimise the launcher while a game is running and restore it afterwards.</summary>
+    public bool MinimizeWhilePlaying { get; set; } = true;
+
+    /// <summary>Hide DOSBox start-up messages so games start straight away.</summary>
+    public bool QuietStartup { get; set; } = true;
+
+    /// <summary>Folder with Roland MT-32 / CM-32L ROM files.</summary>
+    public string? Mt32RomFolder { get; set; }
+
+    /// <summary>General MIDI SoundFont (.sf2) used by FluidSynth.</summary>
+    public string? SoundFont { get; set; }
+
+    public AppTheme Theme { get; set; } = AppTheme.Dark;
+
+    /// <summary>Default view sort order on the library page.</summary>
+    public string LibrarySort { get; set; } = "Name";
+
+    /// <summary>Settings used by every game that has no custom settings.</summary>
+    public GameSettings DefaultGameSettings { get; set; } = new();
+
+    /// <summary>True once the first-run setup has been completed.</summary>
+    public bool FirstRunCompleted { get; set; }
+}
