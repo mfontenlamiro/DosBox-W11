@@ -42,7 +42,10 @@ $zip = Join-Path ([IO.Path]::GetTempPath()) "dosbox-staging.zip"
 $extract = Join-Path ([IO.Path]::GetTempPath()) ("dosbox-staging-" + [Guid]::NewGuid().ToString("N"))
 Write-Host "Downloading $url"
 Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -Headers @{ "User-Agent" = "DOSBoxW11-build" }
-Expand-Archive -Path $zip -DestinationPath $extract -Force
+# .NET directly instead of Expand-Archive: that cmdlet breaks when Windows PowerShell picks up the
+# PowerShell 7 version of its module ("Cannot find an overload for ExtractToDirectory").
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $extract)
 
 # The archive contains a single top-level folder (dosbox-staging-vX.Y.Z); flatten it.
 $root = Get-ChildItem $extract

@@ -52,5 +52,7 @@ catch {
 
 $zip = "$Output.zip"
 if (Test-Path $zip) { Remove-Item $zip }
-Compress-Archive -Path "$Output/*" -DestinationPath $zip
+# .NET directly instead of Compress-Archive (see fetch-engine.ps1).
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $Output).Path, (Join-Path (Resolve-Path (Split-Path $zip -Parent)).Path (Split-Path $zip -Leaf)))
 Write-Host "Done: $Output (and $zip)"

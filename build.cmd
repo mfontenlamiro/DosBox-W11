@@ -8,6 +8,8 @@ cd /d "%~dp0"
 where dotnet >nul 2>nul || goto :nosdk
 dotnet --list-sdks | findstr /r "^[89]\. ^[1-9][0-9]\." >nul || goto :nosdk
 
+rem Start Windows PowerShell with its own module path (a PowerShell 7 or WSL environment can break it).
+set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\build.ps1" %*
 if errorlevel 1 goto :failed
 
