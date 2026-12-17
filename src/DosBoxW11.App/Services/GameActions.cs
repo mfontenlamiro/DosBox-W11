@@ -66,7 +66,9 @@ public static class GameActions
         if (!await Prompts.ConfirmAsync(
                 fresh.Count == 1 ? "Add 1 game?" : $"Add {fresh.Count} games?",
                 $"Found {fresh.Count} new game(s) in '{folder}'" + (already > 0 ? $" ({already} already in your library)" : string.Empty) + ".\n\n"
-                + "Each game is recognised and added automatically. Games that still need installing are added as 'Not installed' — install them later from their page. "
+                + "Each game is recognised and added automatically. Games that are ready to play stay where they are; nothing is copied or moved. "
+                + "Games that still need installing are added as 'Not installed' and are installed only when you click INSTALL on their page.\n\n"
+                + $"Installs and ZIP archives go to: {State.GamesFolder}\n(change this in Settings → Library → Games folder)\n\n"
                 + "You can keep using the launcher while this runs.",
                 fresh.Count == 1 ? "Add game" : $"Add {fresh.Count} games"))
         {
