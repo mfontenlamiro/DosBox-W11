@@ -17,6 +17,18 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
+# The published exe can't be replaced while the launcher is open.
+$exe = [System.IO.Path]::GetFullPath((Join-Path $Output "DOSBoxW11.exe"))
+$running = Get-Process -Name DOSBoxW11 -ErrorAction SilentlyContinue | Where-Object {
+    try { $_.Path -and ([System.IO.Path]::GetFullPath($_.Path) -eq $exe) } catch { $false }
+}
+if ($running) {
+    Write-Host ""
+    Write-Host "DOSBox W11 is open. Close it (and any game it is running), then build again." -ForegroundColor Yellow
+    Write-Host ""
+    throw "DOSBox W11 is still running"
+}
+
 dotnet test tests/DosBoxW11.Core.Tests -c Release
 if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
 
