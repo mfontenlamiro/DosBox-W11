@@ -241,11 +241,18 @@ public static partial class LaunchPlanBuilder
         }
     }
 
+    private static string InstallerDirectory(Game game)
+    {
+        var rel = (game.InstallerExecutable ?? string.Empty).Replace('\\', '/');
+        return Path.GetDirectoryName(rel)?.Replace('/', '\\') ?? string.Empty;
+    }
+
     private static void AddInstallCommands(Game game, EngineKind engine, List<string> lines, List<string> warnings, string? preLaunch, bool unattended = false)
     {
         lines.Add($"mount c {DosPath.Quote(game.GameFolder)}");
 
         var drive = game.InstallMedia == InstallMediaKind.Floppy ? "A" : "D";
+        var installerMounted = false;
         if (game.InstallImages.Count > 0)
         {
             var images = string.Join(' ', game.InstallImages.Select(DosPath.Quote));
@@ -255,9 +262,19 @@ public static partial class LaunchPlanBuilder
         }
         else if (!string.IsNullOrWhiteSpace(game.InstallSourceFolder))
         {
+            var source = game.InstallSourceFolder!;
+            var installerDir = InstallerDirectory(game);
+            if (installerDir.Length > 0 && !DosPath.IsDosAddressable(installerDir) && engine != EngineKind.DosBoxX)
+            {
+                // DOS only sees 8.3 names, so it cannot "cd" into a long folder name: mount that folder itself.
+                source = Path.Combine(source, installerDir);
+                installerMounted = true;
+                warnings.Add($"The installer's folder '{installerDir}' has names longer than 8.3 characters; it is mounted directly as drive {drive}:.");
+            }
+
             lines.Add(game.InstallMedia == InstallMediaKind.Floppy
-                ? $"mount a {DosPath.Quote(game.InstallSourceFolder!)} -t floppy"
-                : $"mount d {DosPath.Quote(game.InstallSourceFolder!)} -t cdrom");
+                ? $"mount a {DosPath.Quote(source)} -t floppy"
+                : $"mount d {DosPath.Quote(source)} -t cdrom");
         }
         else
         {
@@ -273,8 +290,8 @@ public static partial class LaunchPlanBuilder
         }
 
         var rel = game.InstallerExecutable!.Replace('/', '\\');
-        var dir = Path.GetDirectoryName(rel.Replace('\\', '/'))?.Replace('/', '\\') ?? string.Empty;
-        if (dir.Length > 0)
+        var dir = InstallerDirectory(game);
+        if (dir.Length > 0 && !installerMounted)
         {
             lines.Add("cd \\" + DosPath.ToDos(dir));
         }

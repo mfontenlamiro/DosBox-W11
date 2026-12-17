@@ -52,7 +52,9 @@ public sealed class EngineManager
         {
             var info = FileVersionInfo.GetVersionInfo(path);
             product = info.ProductName;
-            version = (info.ProductVersion ?? info.FileVersion ?? string.Empty).Split(' ', '+')[0];
+            version = info.FileMajorPart + info.FileMinorPart + info.FileBuildPart > 0
+                ? $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}"
+                : (info.ProductVersion ?? info.FileVersion ?? string.Empty).Split(' ', '+')[0].TrimEnd(',');
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

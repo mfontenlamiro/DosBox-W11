@@ -199,7 +199,7 @@
                             <ui:Button
                                 Margin="0,10,0,0"
                                 Click="OnAutoInstall"
-                                Content="Try automatic install"
+                                Content="{Binding AutoInstallButtonText}"
                                 Icon="{ui:SymbolIcon Wrench24}"
                                 Visibility="{Binding CanTryAutoInstall, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>

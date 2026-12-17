@@ -30,7 +30,7 @@ public static class AutoInstaller
     /// <summary>Installs the games one after another in the background, showing progress.</summary>
     public static async Task InstallAsync(IReadOnlyList<GameViewModel> games)
     {
-        var todo = games.Where(g => g.NeedsInstall).ToList();
+        var todo = games.Where(g => g.NeedsInstall && !g.Model.IsWindowsGame).ToList();
         if (todo.Count == 0)
         {
             return;
@@ -52,6 +52,7 @@ public static class AutoInstaller
         IsRunning = true;
         var installed = new List<string>();
         var failed = new List<string>();
+        var windows = new List<string>();
         try
         {
             using var activity = Activity.Begin("Installing games automatically…", canCancel: true);
@@ -82,7 +83,18 @@ public static class AutoInstaller
                     break; // stopped by the user
                 }
 
-                (ok.Value ? installed : failed).Add(game.Title);
+                if (ok.Value)
+                {
+                    installed.Add(game.Title);
+                }
+                else if (game.Model.IsWindowsGame)
+                {
+                    windows.Add(game.Title);
+                }
+                else
+                {
+                    failed.Add($"{game.Title}: {game.Model.AutoInstallNote}");
+                }
             }
         }
         finally
@@ -91,7 +103,7 @@ public static class AutoInstaller
         }
 
         MainWindow.Instance?.LibraryPage.RefreshView();
-        if (installed.Count + failed.Count == 0)
+        if (installed.Count + failed.Count + windows.Count == 0)
         {
             return;
         }
@@ -103,6 +115,12 @@ public static class AutoInstaller
                        + string.Join("\n• ", failed.Take(15)) + (failed.Count > 15 ? $"\n…and {failed.Count - 15} more" : string.Empty);
         }
 
+        if (windows.Count > 0)
+        {
+            message += $"\n\n{windows.Count} are Windows games, not DOS games. DOSBox can't run them; they are marked WINDOWS GAME.\n• "
+                       + string.Join("\n• ", windows.Take(10)) + (windows.Count > 10 ? $"\n…and {windows.Count - 10} more" : string.Empty);
+        }
+
         await Prompts.InfoAsync("Automatic install finished", message);
     }
 
@@ -112,7 +130,14 @@ public static class AutoInstaller
         var model = game.Model;
         if (string.IsNullOrWhiteSpace(model.InstallerExecutable))
         {
-            return Fail(game);
+            return Fail(game, "No installer program is set for this game.");
+        }
+
+        if (!string.IsNullOrEmpty(model.InstallSourceFolder)
+            && await Task.Run(() => ExecutableScanner.IsWindowsProgram(Path.Combine(model.InstallSourceFolder, model.InstallerExecutable))))
+        {
+            model.IsWindowsGame = true;
+            return Fail(game, "This is a Windows game: its installer is a Windows program. DOSBox runs DOS games only, so it can't be installed or played here.");
         }
 
         using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(userToken);
@@ -124,9 +149,10 @@ public static class AutoInstaller
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or EngineMissingException)
         {
             Trace.WriteLine(ex);
-            return Fail(game);
+            return Fail(game, "DOSBox could not start: " + ex.Message);
         }
 
+        var stoppedByWatchdog = false;
         var started = DateTime.UtcNow;
         var lastChange = started;
         long lastSignature = -1;
@@ -149,6 +175,7 @@ public static class AutoInstaller
             var typingDone = now - started > LaunchPlanBuilder.UnattendedTypingTime;
             if (now - started > MaxTime || (typingDone && now - lastChange > IdleTime))
             {
+                stoppedByWatchdog = true;
                 watchdog.Cancel(); // closes DOSBox
             }
         }
@@ -160,7 +187,7 @@ public static class AutoInstaller
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or EngineMissingException)
         {
             Trace.WriteLine(ex);
-            return userToken.IsCancellationRequested ? null : Fail(game);
+            return userToken.IsCancellationRequested ? null : Fail(game, "DOSBox could not start: " + ex.Message);
         }
 
         if (userToken.IsCancellationRequested)
@@ -171,16 +198,22 @@ public static class AutoInstaller
         var (best, setup, _) = await Task.Run(() => GameImporter.FindInstalledGame(model.GameFolder));
         if (best is null)
         {
-            return Fail(game);
+            var seconds = (DateTime.UtcNow - started).TotalSeconds;
+            return Fail(game, stoppedByWatchdog
+                ? "The installer kept waiting for an answer that can't be given automatically, so it was closed."
+                : seconds < 20
+                    ? "The installer closed right away without installing anything. It may need files from another disc, or it may not be a DOS installer."
+                    : "The installer finished, but no installed game was found.");
         }
 
         GameActions.MarkInstalled(game, best.RelativePath, setup?.RelativePath);
         return true;
     }
 
-    private static bool Fail(GameViewModel game)
+    private static bool Fail(GameViewModel game, string note)
     {
         game.Model.AutoInstallFailed = true;
+        game.Model.AutoInstallNote = note;
         State.SaveLibrary();
         game.Refresh();
         return false;

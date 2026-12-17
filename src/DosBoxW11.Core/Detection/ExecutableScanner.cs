@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using DosBoxW11.Core.Util;
 
 namespace DosBoxW11.Core.Detection;
@@ -60,15 +61,67 @@ public static class ExecutableScanner
         "go", "start", "play", "run", "game", "launch", "begin", "startup", "runme", "rungame", "playgame",
     };
 
-    /// <summary>Lists DOS executables in a host folder (recursively, up to <paramref name="maxDepth"/> levels).</summary>
-    public static IReadOnlyList<ExecutableCandidate> ScanFolder(string folder, int maxDepth = 4)
+    /// <summary>
+    /// Lists DOS executables in a host folder (recursively, up to <paramref name="maxDepth"/> levels).
+    /// Windows programs are left out (DOSBox cannot run them) and added to <paramref name="windowsPrograms"/>.
+    /// </summary>
+    public static IReadOnlyList<ExecutableCandidate> ScanFolder(string folder, int maxDepth = 4, ICollection<string>? windowsPrograms = null)
     {
         var files = new List<MediaFile>();
-        Collect(folder, folder, 0, maxDepth, files);
+        Collect(folder, folder, 0, maxDepth, files, windowsPrograms);
         return Rank(files, Path.GetFileName(folder.TrimEnd('\\', '/')));
     }
 
-    private static void Collect(string root, string dir, int depth, int maxDepth, List<MediaFile> files)
+    /// <summary>
+    /// True for Windows programs (a PE file for the Windows GUI, or a Windows NE file). DOS programs,
+    /// including DOS-extended ones (LE/LX, COFF), return false.
+    /// </summary>
+    public static bool IsWindowsProgram(string path)
+    {
+        if (!path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var fs = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[64];
+            if (fs.ReadAtLeast(header, 64, throwOnEndOfStream: false) < 64 || header[0] != 'M' || header[1] != 'Z')
+            {
+                return false;
+            }
+
+            var newHeader = BinaryPrimitives.ReadInt32LittleEndian(header[0x3C..]);
+            if (newHeader < 64 || newHeader > fs.Length - 0x60)
+            {
+                return false;
+            }
+
+            Span<byte> nh = stackalloc byte[0x60];
+            fs.Position = newHeader;
+            if (fs.ReadAtLeast(nh, nh.Length, throwOnEndOfStream: false) < nh.Length)
+            {
+                return false;
+            }
+
+            if (nh[0] == 'P' && nh[1] == 'E' && nh[2] == 0 && nh[3] == 0)
+            {
+                // Optional header subsystem: 2 = Windows GUI. (DOS extenders such as WDOSX use other values.)
+                var subsystem = BinaryPrimitives.ReadUInt16LittleEndian(nh[(24 + 68)..]);
+                return subsystem == 2;
+            }
+
+            // NE executable: target operating system 2 = Windows.
+            return nh[0] == 'N' && nh[1] == 'E' && nh[0x36] == 2;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void Collect(string root, string dir, int depth, int maxDepth, List<MediaFile> files, ICollection<string>? windowsPrograms)
     {
         IEnumerable<string> entries;
         try
@@ -84,6 +137,12 @@ public static class ExecutableScanner
         {
             if (!IsExecutable(file))
             {
+                continue;
+            }
+
+            if (IsWindowsProgram(file))
+            {
+                windowsPrograms?.Add(DosPath.GetRelative(root, file));
                 continue;
             }
 
@@ -109,7 +168,7 @@ public static class ExecutableScanner
         {
             foreach (var sub in Directory.EnumerateDirectories(dir))
             {
-                Collect(root, sub, depth + 1, maxDepth, files);
+                Collect(root, sub, depth + 1, maxDepth, files, windowsPrograms);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -205,7 +205,12 @@ public static class CollectionScanner
             return ImportOutcome.Ready;
         }
 
-        return a.SuggestedInstaller is null ? ImportOutcome.NoProgram : ImportOutcome.NeedsInstall;
+        if (a.SuggestedInstaller is not null)
+        {
+            return ImportOutcome.NeedsInstall;
+        }
+
+        return a.WindowsPrograms.Count > 0 ? ImportOutcome.WindowsOnly : ImportOutcome.NoProgram;
     }
 
     /// <summary>
@@ -271,4 +276,7 @@ public enum ImportOutcome
 
     /// <summary>No game program and no installer: it cannot be added.</summary>
     NoProgram,
+
+    /// <summary>Only Windows programs: a Windows game, which DOSBox cannot run.</summary>
+    WindowsOnly,
 }

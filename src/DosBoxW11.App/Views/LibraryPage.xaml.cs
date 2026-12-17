@@ -51,31 +51,40 @@ public partial class LibraryPage : UserControl
     private void UpdateInstallBanner()
     {
         var games = AppState.Current.Games;
-        var pending = games.Count(g => g.NeedsInstall);
+        var pending = games.Count(g => g.NeedsInstall && !g.IsWindowsGame);
         var manual = games.Count(g => g.ManualInstallNeeded);
-        InstallBanner.Visibility = pending > 0 && IsDefaultFilter ? Visibility.Visible : Visibility.Collapsed;
+        var windows = games.Count(g => g.IsWindowsGame);
+        InstallBanner.Visibility = pending + windows > 0 && IsDefaultFilter ? Visibility.Visible : Visibility.Collapsed;
         if (pending == 0)
         {
+            InstallBannerTitle.Text = windows == 1 ? "1 Windows game can't run here" : $"{windows} Windows games can't run here";
+            InstallBannerText.Text = "Their installers are Windows programs (marked WINDOWS GAME). DOSBox runs DOS games only; you can remove them from the library.";
+            AutoInstallButton.Visibility = Visibility.Collapsed;
             return;
         }
 
-        InstallBannerTitle.Text = pending == 1 ? "1 game needs installing" : $"{pending} games need installing";
+        InstallBannerTitle.Text = (pending == 1 ? "1 game needs installing" : $"{pending} games need installing")
+            + (windows > 0 ? $" ({windows} Windows game{(windows == 1 ? string.Empty : "s")} can't run here)" : string.Empty);
         var auto = pending - manual;
         var running = AutoInstaller.IsRunning;
         string which = manual == 0 ? (auto == 1 ? "it" : "them") : (auto == 1 ? "the other one" : $"the other {auto}");
         InstallBannerText.Text = running
             ? "Automatic installs are running. Follow the progress at the top right; you can keep using the launcher meanwhile."
             : manual == pending
-                ? "Automatic install did not work for these games (marked MANUAL INSTALL). Open one and click INSTALL to run its installer yourself."
+                ? "Automatic install did not work for these games (marked MANUAL INSTALL); each game's page says why. Open one and click INSTALL to run its installer yourself, or try the automatic install again."
                 : (manual > 0 ? $"{manual} of them need a manual install (marked MANUAL INSTALL). " : string.Empty)
                   + $"DOSBox W11 can try to install {which} by itself (experimental): each installer runs minimised and presses Enter to accept the suggested choices.";
 
-        AutoInstallButton.Visibility = auto > 0 && !running ? Visibility.Visible : Visibility.Collapsed;
+        AutoInstallButton.Content = auto > 0 ? "Install automatically" : "Try again";
+        AutoInstallButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void OnAutoInstallAll(object sender, RoutedEventArgs e)
     {
-        var games = AppState.Current.Games.Where(g => g.NeedsInstall && !g.ManualInstallNeeded).ToList();
+        // Games not tried yet; when every game has been tried, try them all again.
+        var pending = AppState.Current.Games.Where(g => g.NeedsInstall && !g.IsWindowsGame).ToList();
+        var fresh = pending.Where(g => !g.ManualInstallNeeded).ToList();
+        var games = fresh.Count > 0 ? fresh : pending;
         var task = AutoInstaller.InstallAsync(games);
         UpdateInstallBanner();
         await task;

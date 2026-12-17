@@ -95,7 +95,7 @@
                         <ComboBoxItem Content="All games" />
                         <ComboBoxItem Content="Ready to play" />
                         <ComboBoxItem Content="Need installing" />
-                        <ComboBoxItem Content="Can't be added" />
+                        <ComboBoxItem Content="Can't be added (incl. Windows games)" />
                     </ComboBox>
                 </StackPanel>
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">

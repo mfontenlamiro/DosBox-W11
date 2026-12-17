@@ -108,20 +108,28 @@ public sealed class GameViewModel : ObservableObject
     public bool NeedsInstall => Model.Status == GameStatus.NeedsInstall;
 
     /// <summary>An automatic install was tried and failed: the user has to run the installer.</summary>
-    public bool ManualInstallNeeded => NeedsInstall && Model.AutoInstallFailed;
+    public bool ManualInstallNeeded => NeedsInstall && Model.AutoInstallFailed && !Model.IsWindowsGame;
 
-    public string StatusText => IsRunning ? "Playing now" : IsInstalled ? "Ready to play" : ManualInstallNeeded ? "Manual install needed" : "Needs installing";
+    public bool IsWindowsGame => NeedsInstall && Model.IsWindowsGame;
 
-    public bool CanTryAutoInstall => NeedsInstall && !Model.AutoInstallFailed;
+    public string StatusText => IsRunning ? "Playing now" : IsInstalled ? "Ready to play" : IsWindowsGame ? "Windows game (not DOS)" : ManualInstallNeeded ? "Manual install needed" : "Needs installing";
 
-    public string InstallBadgeText => ManualInstallNeeded ? "MANUAL INSTALL" : "NEEDS INSTALL";
+    public bool CanTryAutoInstall => NeedsInstall && !Model.IsWindowsGame;
 
-    public string InstallHintTitle => ManualInstallNeeded
+    public string AutoInstallButtonText => Model.AutoInstallFailed ? "Try automatic install again" : "Try automatic install";
+
+    public string InstallBadgeText => IsWindowsGame ? "WINDOWS GAME" : ManualInstallNeeded ? "MANUAL INSTALL" : "NEEDS INSTALL";
+
+    public string InstallHintTitle => IsWindowsGame
+        ? "This is a Windows game"
+        : ManualInstallNeeded
         ? "This game could not be installed automatically"
         : "This game needs to be installed";
 
-    public string InstallHintText => ManualInstallNeeded
-        ? "Its installer needs answers that could not be given automatically. Click INSTALL to run it yourself: install to drive C: and accept the suggested folder, then exit the installer. DOSBox W11 then finds the game."
+    public string InstallHintText => IsWindowsGame
+        ? "Its installer is a Windows program. DOSBox runs DOS games only, so this game can't be installed or played here. You can remove it from the library."
+        : ManualInstallNeeded
+        ? $"{Model.AutoInstallNote} Click INSTALL to run the installer yourself: install to drive C: and accept the suggested folder, then exit the installer. DOSBox W11 then finds the game."
         : "Click INSTALL to run the original installer in its own window: install to drive C: and exit the installer when it is done. Or let DOSBox W11 try to install it by itself."; 
 
     public bool Favorite

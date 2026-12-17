@@ -196,4 +196,49 @@ public class DetectionTests
         var list = new[] { "Disk 10.img", "Disk 2.img", "Disk 1.img" }.OrderBy(x => x, NaturalStringComparer.Instance).ToArray();
         Assert.Equal(new[] { "Disk 1.img", "Disk 2.img", "Disk 10.img" }, list);
     }
+
+    /// <summary>A minimal MZ file with a new-style header ("PE" with a subsystem, "NE" with a target OS, or "LE").</summary>
+    private static byte[] Exe(string kind, int value)
+    {
+        var data = new byte[0x200];
+        data[0] = (byte)'M';
+        data[1] = (byte)'Z';
+        BitConverter.GetBytes(0x80).CopyTo(data, 0x3C);
+        data[0x80] = (byte)kind[0];
+        data[0x81] = (byte)kind[1];
+        if (kind == "PE")
+        {
+            BitConverter.GetBytes((ushort)value).CopyTo(data, 0x80 + 24 + 68);
+        }
+        else if (kind == "NE")
+        {
+            data[0x80 + 0x36] = (byte)value;
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void RecognisesWindowsProgramsAndLeavesThemOut()
+    {
+        using var tmp = new TempDir();
+        var dir = Path.Combine(tmp.Path, "Descent 3");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "SETUP.EXE"), Exe("PE", 2));      // Windows GUI
+        File.WriteAllBytes(Path.Combine(dir, "WINSTALL.EXE"), Exe("NE", 2));   // Windows 3.x
+        Assert.True(ExecutableScanner.IsWindowsProgram(Path.Combine(dir, "SETUP.EXE")));
+        Assert.True(ExecutableScanner.IsWindowsProgram(Path.Combine(dir, "WINSTALL.EXE")));
+
+        var a = GameImporter.AnalyzeFolder(dir);
+        Assert.Empty(a.Candidates);
+        Assert.Equal(2, a.WindowsPrograms.Count);
+        Assert.Equal(ImportOutcome.WindowsOnly, CollectionScanner.Predict(a));
+
+        // DOS programs, including DOS-extended ones, are kept.
+        File.WriteAllBytes(Path.Combine(dir, "DOOM.EXE"), Exe("LE", 0));
+        File.WriteAllBytes(Path.Combine(dir, "WDOSX.EXE"), Exe("PE", 3));
+        Assert.False(ExecutableScanner.IsWindowsProgram(Path.Combine(dir, "DOOM.EXE")));
+        Assert.False(ExecutableScanner.IsWindowsProgram(Path.Combine(dir, "WDOSX.EXE")));
+        Assert.Equal(ImportOutcome.Ready, CollectionScanner.Predict(GameImporter.AnalyzeFolder(dir)));
+    }
 }

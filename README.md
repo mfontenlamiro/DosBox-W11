@@ -42,7 +42,9 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   making progress. Afterwards the installed game is detected. DOS installers are interactive, so
   this does not work for every game.
 - Games that still need installing carry an orange **NEEDS INSTALL** badge (wrench icon); games
-  whose automatic install failed are marked **MANUAL INSTALL**. The home page shows how many are
+  whose automatic install failed are marked **MANUAL INSTALL**, and their page says why.
+- Windows games (whose programs are Windows executables) are recognised and marked **WINDOWS GAME**:
+  DOSBox runs DOS games only. The home page shows how many are
   left, with buttons to list them or install them automatically.
 - DOSBox exits when the game exits, so you go straight from the library to the game and back.
 

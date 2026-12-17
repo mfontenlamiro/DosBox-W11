@@ -97,6 +97,12 @@ public sealed class Game
     /// <summary>An automatic (unattended) install was tried and did not finish: the user has to install it.</summary>
     public bool AutoInstallFailed { get; set; }
 
+    /// <summary>Why the automatic install did not work, shown on the game's page.</summary>
+    public string? AutoInstallNote { get; set; }
+
+    /// <summary>The installer is a Windows program: this is a Windows game that DOSBox cannot run.</summary>
+    public bool IsWindowsGame { get; set; }
+
     /// <summary>Cover art (portrait). Absolute path, or null to use the generated placeholder.</summary>
     public string? CoverImage { get; set; }
 

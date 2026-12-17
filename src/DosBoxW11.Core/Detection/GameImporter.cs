@@ -45,6 +45,9 @@ public sealed class ImportAnalysis
 
     public string? CoverImage { get; set; }
 
+    /// <summary>Windows programs found (DOSBox cannot run them).</summary>
+    public List<string> WindowsPrograms { get; } = new();
+
     /// <summary>Programs and disk images inside a ZIP archive (with their CRC), for identification before extracting.</summary>
     public List<Metadata.HostFile> ArchiveFiles { get; } = new();
 
@@ -125,7 +128,7 @@ public static class GameImporter
             a.SuggestedTitle = a.ImportedConfig!.Title!;
         }
 
-        a.Candidates = ExecutableScanner.ScanFolder(folder);
+        a.Candidates = ExecutableScanner.ScanFolder(folder, windowsPrograms: a.WindowsPrograms);
         a.SuggestedGame = ExecutableScanner.BestGame(a.Candidates);
         a.SuggestedSetup = ExecutableScanner.BestSetup(a.Candidates);
         a.SuggestedInstaller = ExecutableScanner.BestInstaller(a.Candidates);

@@ -693,6 +693,7 @@ public static class GameActions
         game.Model.SetupExecutable = setup;
         game.Model.Status = GameStatus.Ready;
         game.Model.AutoInstallFailed = false;
+        game.Model.AutoInstallNote = null;
         if (game.Model.InstallMedia == InstallMediaKind.CdRom && game.Model.InstallImages.Count > 0 && game.Model.CdImages.Count == 0)
         {
             game.Model.CdImages.AddRange(game.Model.InstallImages);

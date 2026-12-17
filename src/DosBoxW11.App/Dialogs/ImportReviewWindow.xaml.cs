@@ -26,7 +26,7 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
         Identity = identity;
         Outcome = outcome;
         Error = error;
-        _include = outcome != ImportOutcome.NoProgram;
+        _include = outcome is ImportOutcome.Ready or ImportOutcome.NeedsInstall;
 
         var match = identity.Confident;
         Title = match?.Title ?? analysis?.SuggestedTitle ?? entry.Name;
@@ -68,7 +68,7 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
 
     public string Detail { get; }
 
-    public bool CanAdd => Outcome != ImportOutcome.NoProgram;
+    public bool CanAdd => Outcome is ImportOutcome.Ready or ImportOutcome.NeedsInstall;
 
     public bool Include
     {
@@ -87,6 +87,7 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
     {
         ImportOutcome.Ready => "READY TO PLAY",
         ImportOutcome.NeedsInstall => "NEEDS INSTALLING",
+        ImportOutcome.WindowsOnly => "WINDOWS GAME",
         _ => "CAN'T BE ADDED",
     };
 
@@ -94,6 +95,7 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
     {
         ImportOutcome.Ready => SymbolRegular.CheckmarkCircle24,
         ImportOutcome.NeedsInstall => SymbolRegular.Wrench24,
+        ImportOutcome.WindowsOnly => SymbolRegular.Window24,
         _ => SymbolRegular.DismissCircle24,
     };
 
@@ -108,6 +110,7 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
     {
         ImportOutcome.Ready => "The game's program was found. It is added ready to play.",
         ImportOutcome.NeedsInstall => "Only an installer was found. The game must be installed before it can be played.",
+        ImportOutcome.WindowsOnly => "Only Windows programs were found. This is a Windows game; DOSBox runs DOS games only.",
         _ => Error ?? "No DOS program or installer was found, so this cannot be added.",
     };
 
@@ -136,7 +139,7 @@ public partial class ImportReviewWindow : FluentWindow
 
         var ready = items.Count(i => i.Outcome == ImportOutcome.Ready);
         var install = items.Count(i => i.Outcome == ImportOutcome.NeedsInstall);
-        var skip = items.Count(i => i.Outcome == ImportOutcome.NoProgram);
+        var skip = items.Count(i => !i.CanAdd);
 
         Heading.Text = items.Count == 1 ? "1 new game found" : $"{items.Count} new games found";
         SubHeading.Text = $"In {folder}" + (alreadyInLibrary > 0 ? $"  ({alreadyInLibrary} already in your library are not shown)" : string.Empty)
@@ -177,7 +180,7 @@ public partial class ImportReviewWindow : FluentWindow
     {
         1 => item.Outcome == ImportOutcome.Ready,
         2 => item.Outcome == ImportOutcome.NeedsInstall,
-        3 => item.Outcome == ImportOutcome.NoProgram,
+        3 => !item.CanAdd,
         _ => true,
     };
 

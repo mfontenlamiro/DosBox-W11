@@ -272,4 +272,26 @@ public class LaunchTests
         Assert.DoesNotContain(LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.DosBoxX, unattended: true), l => l.StartsWith("autotype", StringComparison.Ordinal));
         Assert.DoesNotContain(LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.Staging), l => l.StartsWith("autotype", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void InstallerBelowALongFolderNameIsMountedDirectly()
+    {
+        var game = new Game
+        {
+            GameFolder = @"C:\Games\Duke",
+            InstallSourceFolder = @"Z:\PC Games\Duke Nukem 3D",
+            InstallMedia = InstallMediaKind.CdRom,
+            InstallerExecutable = @"Setup Files\INSTALL.EXE",
+        };
+        var lines = LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.Staging);
+        Assert.Contains($"mount d \"{Path.Combine(@"Z:\PC Games\Duke Nukem 3D", "Setup Files")}\" -t cdrom", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("cd ", StringComparison.Ordinal));
+        Assert.Contains("INSTALL.EXE", lines);
+
+        // An 8.3 folder is still reached with CD.
+        game.InstallerExecutable = @"DUKE3D\INSTALL.EXE";
+        lines = LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.Staging);
+        Assert.Contains("mount d \"Z:\\PC Games\\Duke Nukem 3D\" -t cdrom", lines);
+        Assert.Contains("cd \\DUKE3D", lines);
+    }
 }
