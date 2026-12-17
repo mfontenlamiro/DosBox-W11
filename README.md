@@ -71,15 +71,26 @@ install needed) with DOSBox Staging bundled in `engine\staging`. Tagging a commi
 
 ### Build it yourself (Windows)
 
-Requirements: .NET 8 SDK and PowerShell.
+1. Install the .NET 8 SDK (once). Newer SDKs (9, 10) work too:
 
-```powershell
-.\scripts\build.ps1
-```
+   ```bat
+   winget install Microsoft.DotNet.SDK.8
+   ```
 
-The script runs the tests, publishes a self-contained `DOSBoxW11.exe`, downloads DOSBox Staging
-next to it and zips the result (`publish\DOSBoxW11` and `publish\DOSBoxW11.zip`). Options: `-NoEngine` skips the engine download and
-`-FrameworkDependent` makes a smaller exe that needs the .NET 8 desktop runtime.
+2. Get the source: `git clone`, or on GitHub choose **Code → Download ZIP** and extract it.
+3. Double-click **`build.cmd`** in the source folder, or run it from a command prompt:
+
+   ```bat
+   build.cmd
+   ```
+
+The result is **`publish\DOSBoxW11\DOSBoxW11.exe`**, with DOSBox Staging in `publish\DOSBoxW11\engine`,
+plus `publish\DOSBoxW11.zip`. Copy the `DOSBoxW11` folder anywhere you like and run the exe.
+
+`build.cmd` runs the tests, publishes a self-contained single-file exe (no .NET needed to *run* it),
+downloads DOSBox Staging next to it and zips the result. It is the same command the GitHub Actions
+build runs. Options are passed through to `scripts\build.ps1`: `build.cmd -NoEngine` skips the engine
+download, and `build.cmd -FrameworkDependent` makes a smaller exe that needs the .NET 8 desktop runtime.
 
 For development:
 

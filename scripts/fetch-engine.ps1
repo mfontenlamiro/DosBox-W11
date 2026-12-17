@@ -16,13 +16,16 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1: the progress bar makes large downloads very slow, and older systems default to old TLS.
+$ProgressPreference = "SilentlyContinue"
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $fallback = "https://github.com/dosbox-staging/dosbox-staging/releases/download/v0.83.1/dosbox-staging-windows-x64-v0.83.1.zip"
 $headers = @{ "User-Agent" = "DOSBoxW11-build" }
 if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
 
 $url = $fallback
 try {
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/dosbox-staging/dosbox-staging/releases/latest" -Headers $headers
+    $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/dosbox-staging/dosbox-staging/releases/latest" -Headers $headers
     $asset = $release.assets |
         Where-Object { $_.name -like "*windows*$Architecture*.zip" -and $_.name -notlike "*debug*" } |
         Select-Object -First 1
@@ -38,7 +41,7 @@ catch {
 $zip = Join-Path ([IO.Path]::GetTempPath()) "dosbox-staging.zip"
 $extract = Join-Path ([IO.Path]::GetTempPath()) ("dosbox-staging-" + [Guid]::NewGuid().ToString("N"))
 Write-Host "Downloading $url"
-Invoke-WebRequest -Uri $url -OutFile $zip -Headers @{ "User-Agent" = "DOSBoxW11-build" }
+Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -Headers @{ "User-Agent" = "DOSBoxW11-build" }
 Expand-Archive -Path $zip -DestinationPath $extract -Force
 
 # The archive contains a single top-level folder (dosbox-staging-vX.Y.Z); flatten it.

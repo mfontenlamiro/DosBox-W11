@@ -14,6 +14,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 dotnet test tests/DosBoxW11.Core.Tests -c Release
