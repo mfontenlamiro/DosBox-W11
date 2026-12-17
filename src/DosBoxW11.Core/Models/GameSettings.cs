@@ -11,6 +11,12 @@ public enum CpuSpeedMode
 
     /// <summary>A fixed number of emulated cycles per millisecond (for speed-sensitive games).</summary>
     Fixed,
+
+    /// <summary>
+    /// Fixed speed matching the PC of the game's release year (see <see cref="Engine.PcEras"/>).
+    /// Falls back to <see cref="Auto"/> when the year is unknown.
+    /// </summary>
+    Era,
 }
 
 /// <summary>
@@ -65,7 +71,7 @@ public sealed class GameSettings
     /// <summary>Memory in MB.</summary>
     public int MemoryMb { get; set; } = 16;
 
-    public CpuSpeedMode CpuSpeed { get; set; } = CpuSpeedMode.Auto;
+    public CpuSpeedMode CpuSpeed { get; set; } = CpuSpeedMode.Era;
 
     /// <summary>Cycles used when <see cref="CpuSpeed"/> is <see cref="CpuSpeedMode.Fixed"/>.</summary>
     public int FixedCycles { get; set; } = 20000;

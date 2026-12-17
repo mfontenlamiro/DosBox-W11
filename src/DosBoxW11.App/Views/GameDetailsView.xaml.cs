@@ -1,8 +1,11 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using DosBoxW11.App.Services;
 using DosBoxW11.App.ViewModels;
+using DosBoxW11.Core.Engine;
+using DosBoxW11.Core.Models;
 using Wpf.Ui.Controls;
 
 namespace DosBoxW11.App.Views;
@@ -56,7 +59,43 @@ public partial class GameDetailsView : UserControl
         YearText.Text = m.Year?.ToString() ?? "—";
         GenreText.Text = string.IsNullOrWhiteSpace(m.Genre) ? "—" : m.Genre;
         NotesBox.Text = m.Notes ?? string.Empty;
+        AboutCard.Visibility = string.IsNullOrWhiteSpace(m.Description) ? Visibility.Collapsed : Visibility.Visible;
+        AboutText.Text = m.Description ?? string.Empty;
+        AboutLink.IsEnabled = !string.IsNullOrWhiteSpace(m.InfoUrl);
+        EmulatedPcText.Text = EmulatedPc(m);
+
+        // Low-resolution game screenshots look best with sharp pixels; photos and box art with smoothing.
+        var heroWidth = Converters.PathToImageConverter.PixelWidth(_game.HeroPath);
+        RenderOptions.SetBitmapScalingMode(HeroBorder, heroWidth is > 0 and <= 800 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
         UpdateButtons();
+    }
+
+    /// <summary>Describes the PC the game runs on, e.g. "486DX/2 66 MHz (1994 game)".</summary>
+    private static string EmulatedPc(Game m)
+    {
+        var s = m.EffectiveSettings(AppState.Current.Settings);
+        switch (s.CpuSpeed)
+        {
+            case CpuSpeedMode.Era when PcEras.ForYear(m.Year) is { } era:
+                return $"{era.Cpu} — matches a {m.Year} game";
+            case CpuSpeedMode.Era:
+                return "DOSBox default speed (release year unknown)";
+            case CpuSpeedMode.Fixed:
+                var preset = PcEras.All.FirstOrDefault(e => e.Cycles == s.FixedCycles);
+                return preset is null ? $"{s.FixedCycles:N0} cycles" : $"{preset.Cpu} ({s.FixedCycles:N0} cycles)";
+            case CpuSpeedMode.Max:
+                return "As fast as possible";
+            default:
+                return "DOSBox default speed";
+        }
+    }
+
+    private void OnOpenInfoUrl(object sender, RoutedEventArgs e)
+    {
+        if (_game?.Model.InfoUrl is { } url)
+        {
+            GameActions.OpenUrl(url);
+        }
     }
 
     private void OnGamePropertyChanged(object? sender, PropertyChangedEventArgs e) =>
@@ -159,6 +198,7 @@ public partial class GameDetailsView : UserControl
 
         menu.Items.Add(LibraryPage.Item("Open DOS prompt (advanced)", SymbolRegular.WindowConsole20, async () => await GameActions.DosPromptAsync(owner, game)));
         menu.Items.Add(new Separator());
+        menu.Items.Add(LibraryPage.Item("Identify game and download info…", SymbolRegular.Search24, async () => await GameActions.IdentifyAsync(owner, game)));
         menu.Items.Add(LibraryPage.Item("Change cover art…", SymbolRegular.Image24, () => GameActions.SetImage(owner, game, hero: false)));
         menu.Items.Add(LibraryPage.Item("Change banner image…", SymbolRegular.ImageMultiple24, () => GameActions.SetImage(owner, game, hero: true)));
         menu.Items.Add(LibraryPage.Item("Create desktop shortcut", SymbolRegular.Desktop24, () => GameActions.CreateShortcut(game)));

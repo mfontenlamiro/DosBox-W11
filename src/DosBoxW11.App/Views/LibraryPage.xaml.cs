@@ -202,6 +202,7 @@ public partial class LibraryPage : UserControl
             AppState.Current.SaveLibrary();
             RefreshView();
         }));
+        menu.Items.Add(Item("Identify game and download info…", SymbolRegular.Search24, async () => await GameActions.IdentifyAsync(owner, game)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Remove from library", SymbolRegular.Delete24, async () => await GameActions.RemoveAsync(owner, game)));
         menu.PlacementTarget = element;

@@ -31,7 +31,7 @@ jobs:
       - name: Check output
         shell: pwsh
         run: |
-          foreach ($f in "publish/DOSBoxW11/DOSBoxW11.exe", "publish/DOSBoxW11/engine/staging/dosbox.exe", "publish/DOSBoxW11.zip") {
+          foreach ($f in "publish/DOSBoxW11/DOSBoxW11.exe", "publish/DOSBoxW11/engine/staging/dosbox.exe", "publish/DOSBoxW11/gamedb/DOS.dat", "publish/DOSBoxW11.zip") {
             if (-not (Test-Path $f)) { throw "Missing $f" }
             "{0}  {1:N1} MB" -f $f, ((Get-Item $f).Length / 1MB)
           }

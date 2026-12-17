@@ -56,6 +56,7 @@ public partial class SettingsPage : UserControl
             ConfineCursorSwitch.IsChecked = Settings.ConfineCursorToGameMonitor;
             MinimizeSwitch.IsChecked = Settings.MinimizeWhilePlaying;
             QuietSwitch.IsChecked = Settings.QuietStartup;
+            GameInfoSwitch.IsChecked = Settings.DownloadGameInfo;
 
             SoundFontText.Text = Settings.SoundFont ?? "Not set — DOSBox Staging uses its default SoundFont if one is installed.";
             Mt32Text.Text = Settings.Mt32RomFolder ?? "Not set — needed for Roland MT-32 music.";
@@ -118,6 +119,40 @@ public partial class SettingsPage : UserControl
         Save();
     }
 
+    private async void OnIdentifyAll(object sender, RoutedEventArgs e)
+    {
+        var owner = Window.GetWindow(this)!;
+        IdentifyAllButton.IsEnabled = false;
+        try
+        {
+            foreach (var game in AppState.Current.Games)
+            {
+                if (game.Model.DatabaseName is null || game.CoverPath is null)
+                {
+                    game.Model.InfoCheckedUtc = null;
+                }
+            }
+
+            var updated = await Dialogs.ProgressWindow.RunAsync(owner, "Identifying games", async (progress, ct) =>
+            {
+                progress.Report((0, "Recognising games and downloading artwork…"));
+                return await AppState.Current.Info.IdentifyLibraryAsync(onlyNew: true, ct);
+            });
+            var missing = AppState.Current.Games.Count(g => g.Model.DatabaseName is null);
+            await Prompts.InfoAsync(
+                "Identify all games",
+                (updated == 1 ? "Downloaded information for 1 game." : $"Downloaded information for {updated} games.")
+                + (missing > 0 ? $"\n\n{missing} game(s) could not be recognised automatically. Open a game and choose More → Identify game to pick it by name." : string.Empty));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            IdentifyAllButton.IsEnabled = true;
+        }
+    }
+
     private void OnToggle(object sender, RoutedEventArgs e)
     {
         if (_loading)
@@ -129,6 +164,7 @@ public partial class SettingsPage : UserControl
         Settings.ConfineCursorToGameMonitor = ConfineCursorSwitch.IsChecked == true;
         Settings.MinimizeWhilePlaying = MinimizeSwitch.IsChecked == true;
         Settings.QuietStartup = QuietSwitch.IsChecked == true;
+        Settings.DownloadGameInfo = GameInfoSwitch.IsChecked == true;
         Save();
     }
 

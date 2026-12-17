@@ -13,9 +13,10 @@ public static class UiOptions
 {
     public static IReadOnlyList<ValueOption> CpuSpeeds { get; } = new[]
     {
-        new ValueOption(CpuSpeedMode.Auto, "Automatic (recommended)"),
+        new ValueOption(CpuSpeedMode.Era, "Match the game's era (recommended)"),
+        new ValueOption(CpuSpeedMode.Fixed, "Choose a PC / fixed speed"),
+        new ValueOption(CpuSpeedMode.Auto, "DOSBox default"),
         new ValueOption(CpuSpeedMode.Max, "Maximum speed"),
-        new ValueOption(CpuSpeedMode.Fixed, "Fixed speed (for speed-sensitive games)"),
     };
 
     public static IReadOnlyList<ValueOption> MemorySizes { get; } = new[]

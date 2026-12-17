@@ -31,10 +31,13 @@ public sealed class PathToImageConverter : IValueConverter
             var image = new BitmapImage();
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
+                // Decode large images at the display size, but never enlarge small ones (pixel art):
+                // enlarging is left to rendering, which can keep pixels sharp.
+                var sourceWidth = PixelWidth(stream);
                 image.BeginInit();
                 image.CacheOption = BitmapCacheOption.OnLoad;
                 image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                if (width > 0)
+                if (width > 0 && (sourceWidth == 0 || sourceWidth > width))
                 {
                     image.DecodePixelWidth = width;
                 }
@@ -54,6 +57,43 @@ public sealed class PathToImageConverter : IValueConverter
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+
+    /// <summary>Width of an image in pixels, read from its header (0 if unknown). Rewinds the stream.</summary>
+    public static int PixelWidth(Stream stream)
+    {
+        try
+        {
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+            return decoder.Frames[0].PixelWidth;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or ArgumentException or FileFormatException)
+        {
+            return 0;
+        }
+        finally
+        {
+            stream.Position = 0;
+        }
+    }
+
+    /// <summary>Width of an image file in pixels (0 if unknown).</summary>
+    public static int PixelWidth(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            return 0;
+        }
+
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return PixelWidth(stream);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
 }
 
 /// <summary>true → Visible, false → Collapsed. ConverterParameter "invert" flips it.</summary>

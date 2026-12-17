@@ -66,4 +66,43 @@ public sealed class AppSettings
 
     /// <summary>True once the first-run setup has been completed.</summary>
     public bool FirstRunCompleted { get; set; }
+
+    /// <summary>Download cover art and game information automatically when games are added.</summary>
+    public bool DownloadGameInfo { get; set; } = true;
+
+    /// <summary>Version of the stored settings, used to upgrade older settings files.</summary>
+    public int SettingsVersion { get; set; }
+
+    public const int CurrentSettingsVersion = 2;
+
+    /// <summary>
+    /// Brings settings saved by an older version up to date. Returns true when anything changed.
+    /// Version 2: "Automatic" CPU speed (the old default) becomes "Match the game's era".
+    /// </summary>
+    public bool Upgrade(IEnumerable<Game> games)
+    {
+        if (SettingsVersion >= CurrentSettingsVersion)
+        {
+            return false;
+        }
+
+        if (SettingsVersion < 2)
+        {
+            if (DefaultGameSettings.CpuSpeed == CpuSpeedMode.Auto)
+            {
+                DefaultGameSettings.CpuSpeed = CpuSpeedMode.Era;
+            }
+
+            foreach (var game in games)
+            {
+                if (game.CustomSettings is { CpuSpeed: CpuSpeedMode.Auto } custom)
+                {
+                    custom.CpuSpeed = CpuSpeedMode.Era;
+                }
+            }
+        }
+
+        SettingsVersion = CurrentSettingsVersion;
+        return true;
+    }
 }

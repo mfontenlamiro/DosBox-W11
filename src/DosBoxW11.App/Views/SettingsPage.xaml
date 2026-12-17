@@ -191,6 +191,34 @@
                 <ui:Button Click="OnOpenDataFolder" Content="Open" />
             </ui:CardControl>
 
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowDownload24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Download cover art and game information" />
+                        <TextBlock
+                            Style="{StaticResource Caption}"
+                            Text="Recognises games from their files and downloads box art, a banner and a description. Game data: libretro-database (CC BY-SA 4.0), artwork: libretro-thumbnails, descriptions: Wikipedia."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="GameInfoSwitch" Click="OnToggle" />
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Search24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Identify all games" />
+                        <TextBlock
+                            Style="{StaticResource Caption}"
+                            Text="Looks up every game that has not been recognised yet and fills in missing artwork. To fix one game, use Identify game on its page."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button
+                    x:Name="IdentifyAllButton"
+                    Click="OnIdentifyAll"
+                    Content="Identify now" />
+            </ui:CardControl>
+
             <!--  ===== Appearance ===== -->
             <TextBlock
                 Margin="0,28,0,12"

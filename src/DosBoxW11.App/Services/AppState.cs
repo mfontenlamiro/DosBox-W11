@@ -17,12 +17,20 @@ public sealed class AppState
         Store = new LibraryStore(Paths);
         Settings = Store.LoadSettings();
         Engines = new EngineManager(Paths, appDirectory);
-        foreach (var game in Store.LoadGames().OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase))
+        var games = Store.LoadGames();
+        if (Settings.Upgrade(games))
+        {
+            Store.SaveSettings(Settings);
+            Store.SaveGames(games);
+        }
+
+        foreach (var game in games.OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase))
         {
             Games.Add(new GameViewModel(game, Paths.CapturesFor(game.Id)));
         }
 
         Launcher = new GameLauncher(this);
+        Info = new GameInfoService(this);
     }
 
     public static AppState Current { get; private set; } = null!;
@@ -38,6 +46,9 @@ public sealed class AppState
     public EngineManager Engines { get; }
 
     public GameLauncher Launcher { get; }
+
+    /// <summary>Game identification and artwork / description downloads.</summary>
+    public GameInfoService Info { get; }
 
     public ObservableCollection<GameViewModel> Games { get; } = new();
 
@@ -87,4 +98,18 @@ public sealed class AppState
     }
 
     public GameViewModel? Find(string id) => Games.FirstOrDefault(g => g.Id == id);
+
+    /// <summary>Restores alphabetical order after titles changed.</summary>
+    public void SortGames()
+    {
+        var sorted = Games.OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var current = Games.IndexOf(sorted[i]);
+            if (current != i)
+            {
+                Games.Move(current, i);
+            }
+        }
+    }
 }

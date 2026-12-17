@@ -30,6 +30,26 @@ if (-not $NoEngine) {
     & "$PSScriptRoot/fetch-engine.ps1" -Destination (Join-Path $Output "engine")
 }
 
+# DOS game database (libretro-database, CC BY-SA 4.0) so games are recognised offline.
+# The launcher refreshes its own copy monthly; a failed download here is not fatal.
+$gamedb = Join-Path $Output "gamedb"
+New-Item -ItemType Directory -Force -Path $gamedb | Out-Null
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/libretro/libretro-database/master/dat/DOS.dat" `
+        -OutFile (Join-Path $gamedb "DOS.dat") -Headers @{ "User-Agent" = "DOSBoxW11-build" }
+    Set-Content -Path (Join-Path $gamedb "README.txt") -Encoding ASCII -Value @(
+        "DOS.dat is the DOS game database of the libretro-database project:",
+        "https://github.com/libretro/libretro-database (dat/DOS.dat)",
+        "Licensed under Creative Commons Attribution-ShareAlike 4.0 International:",
+        "https://creativecommons.org/licenses/by-sa/4.0/",
+        "It is distributed unmodified. DOSBox W11 uses it to recognise games and downloads a newer copy monthly.")
+    Write-Host "Bundled the DOS game database"
+}
+catch {
+    Write-Warning "Could not download the DOS game database; the launcher will download it on first use."
+}
+
 $zip = "$Output.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path "$Output/*" -DestinationPath $zip

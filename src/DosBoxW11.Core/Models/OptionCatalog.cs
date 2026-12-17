@@ -109,17 +109,8 @@ public static class OptionCatalog
     };
 
     /// <summary>Reference cycle values for common CPUs, shown as presets for the fixed speed mode.</summary>
-    public static readonly IReadOnlyList<Option> CyclePresets = new[]
-    {
-        new Option("300", "8088 4.77 MHz (IBM PC XT)"),
-        new Option("1000", "286 8 MHz"),
-        new Option("3000", "286 / 386SX 12–16 MHz"),
-        new Option("8000", "386DX 33 MHz"),
-        new Option("25000", "486DX2 66 MHz"),
-        new Option("60000", "Pentium 90 MHz"),
-        new Option("100000", "Pentium 166 MHz"),
-        new Option("200000", "Pentium II 300 MHz"),
-    };
+    public static readonly IReadOnlyList<Option> CyclePresets =
+        Engine.PcEras.All.Select(e => new Option(e.Cycles.ToString(System.Globalization.CultureInfo.InvariantCulture), e.Cpu)).ToList();
 
     public static readonly IReadOnlyList<Option> SoundBlasterTypes = new[]
     {

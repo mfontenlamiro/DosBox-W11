@@ -247,7 +247,10 @@
             <ui:CardControl.Header>
                 <StackPanel>
                     <TextBlock Text="CPU speed" />
-                    <TextBlock Style="{StaticResource Caption}" Text="Use a fixed speed if a game runs too fast. Ctrl+F11 / Ctrl+F12 change it while playing." />
+                    <TextBlock
+                        Style="{StaticResource Caption}"
+                        Text="'Match the game's era' emulates the gaming PC of the year the game came out (a 1994 game gets a 486DX/2 66 MHz), so games run at the speed they were made for. Ctrl+F11 / Ctrl+F12 slow down or speed up while playing."
+                        TextWrapping="Wrap" />
                 </StackPanel>
             </ui:CardControl.Header>
             <ComboBox

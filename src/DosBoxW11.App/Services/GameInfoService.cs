@@ -1,0 +1,282 @@
+using System.IO;
+using System.Net.Http;
+using DosBoxW11.App.ViewModels;
+using DosBoxW11.Core.Detection;
+using DosBoxW11.Core.Metadata;
+
+namespace DosBoxW11.App.Services;
+
+/// <summary>
+/// Identifies games with the DOS game database and downloads their artwork and descriptions.
+/// The database ships with the launcher (gamedb\DOS.dat) and is refreshed from the internet monthly.
+/// </summary>
+public sealed class GameInfoService
+{
+    private static readonly TimeSpan RefreshAge = TimeSpan.FromDays(30);
+    private static readonly HttpClient Http = GameInfoClient.CreateHttpClient();
+
+    private readonly AppState _state;
+    private readonly GameInfoClient _client = new(Http);
+    private readonly SemaphoreSlim _downloadLock = new(2);
+    private Task<DosGameDatabase?>? _database;
+
+    public GameInfoService(AppState state)
+    {
+        _state = state;
+    }
+
+    private string BundledFile => Path.Combine(_state.AppDirectory, "gamedb", "DOS.dat");
+
+    private string DownloadedFile => _state.Paths.GameDbFile;
+
+    /// <summary>The game database, loaded once in the background. Null when it is not available.</summary>
+    public async Task<DosGameDatabase?> GetDatabaseAsync()
+    {
+        var db = await (_database ??= Task.Run(LoadDatabaseAsync));
+        if (db is null)
+        {
+            _database = null; // try again next time (for example once the internet is back)
+        }
+
+        return db;
+    }
+
+    /// <summary>True when the database is already loaded (no waiting needed).</summary>
+    public bool IsDatabaseReady => _database is { IsCompletedSuccessfully: true, Result: not null };
+
+    private async Task<DosGameDatabase?> LoadDatabaseAsync()
+    {
+        var downloaded = File.Exists(DownloadedFile) ? new FileInfo(DownloadedFile) : null;
+        var bundled = File.Exists(BundledFile) ? new FileInfo(BundledFile) : null;
+        var newest = new[] { downloaded, bundled }.Where(f => f is not null).OrderByDescending(f => f!.LastWriteTimeUtc).FirstOrDefault();
+
+        if (newest is null || DateTime.UtcNow - newest.LastWriteTimeUtc > RefreshAge)
+        {
+            if (_state.Settings.DownloadGameInfo && await DownloadDatabaseAsync())
+            {
+                newest = new FileInfo(DownloadedFile);
+            }
+        }
+
+        if (newest is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return DosGameDatabase.Load(newest.FullName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log("Could not read the game database: " + ex.Message);
+            return null;
+        }
+    }
+
+    private async Task<bool> DownloadDatabaseAsync()
+    {
+        try
+        {
+            using var response = await Http.GetAsync(DosGameDatabase.DownloadUrl);
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var text = await response.Content.ReadAsStringAsync();
+            if (!text.Contains("game (", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(DownloadedFile)!);
+            var temp = DownloadedFile + ".tmp";
+            await File.WriteAllTextAsync(temp, text);
+            File.Move(temp, DownloadedFile, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+        {
+            Log("Could not download the game database: " + ex.Message);
+            return false;
+        }
+    }
+
+    public async Task<IdentifyResult> IdentifyAsync(ImportAnalysis analysis)
+    {
+        var db = await GetDatabaseAsync();
+        return db is null ? IdentifyResult.None : await Task.Run(() => GameIdentifier.Identify(db, analysis));
+    }
+
+    public async Task<IdentifyResult> IdentifyAsync(GameViewModel game)
+    {
+        var db = await GetDatabaseAsync();
+        return db is null ? IdentifyResult.None : await Task.Run(() => GameIdentifier.Identify(db, game.Model));
+    }
+
+    /// <summary>
+    /// Downloads cover art, a banner and the description for an identified game. Existing artwork is kept
+    /// unless <paramref name="replaceArt"/> is true. Returns a short summary of what was found, or null.
+    /// </summary>
+    public async Task<string?> DownloadInfoAsync(GameViewModel vm, bool replaceArt, CancellationToken ct = default)
+    {
+        var game = vm.Model;
+        var found = new List<string>();
+        await _downloadLock.WaitAsync(ct);
+        try
+        {
+            var temp = Path.Combine(Path.GetTempPath(), "DOSBoxW11-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try
+            {
+                string? newCover = null, newHero = null;
+                if (game.DatabaseName is { } name)
+                {
+                    if (replaceArt || vm.CoverPath is null)
+                    {
+                        newCover = await _client.DownloadArtworkAsync(name, game.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
+                    }
+
+                    if (replaceArt || game.HeroImage is null || !File.Exists(game.HeroImage))
+                    {
+                        newHero = await _client.DownloadArtworkAsync(name, game.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
+                            ?? await _client.DownloadArtworkAsync(name, game.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
+                    }
+                }
+
+                var mainTitle = DosGameDatabase.MainTitle(game.Title);
+                var wiki = await _client.GetWikipediaInfoAsync(game.Title, game.Year, ct)
+                    ?? (mainTitle != game.Title ? await _client.GetWikipediaInfoAsync(mainTitle, game.Year, ct) : null);
+                if (wiki is not null)
+                {
+                    game.Description = wiki.Description;
+                    game.InfoUrl = wiki.PageUrl;
+                    if (wiki.Developer is not null)
+                    {
+                        game.Developer = wiki.Developer;
+                    }
+
+                    game.Publisher = wiki.Publisher ?? game.Publisher;
+                    game.Genre ??= wiki.Genre;
+                    game.Year ??= wiki.Year;
+                    found.Add("description");
+
+                    if (newCover is null && wiki.ImageUrl is not null && (replaceArt || vm.CoverPath is null))
+                    {
+                        var ext = Path.GetExtension(new Uri(wiki.ImageUrl).AbsolutePath);
+                        newCover = await _client.DownloadImageAsync(wiki.ImageUrl, Path.Combine(temp, "cover" + (ext.Length is > 1 and <= 5 ? ext : ".png")), ct);
+                    }
+                }
+
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    if (newCover is not null)
+                    {
+                        game.CoverImage = GameActions.StoreImage(newCover, game.Id, "cover");
+                        found.Insert(0, "cover art");
+                    }
+
+                    if (newHero is not null)
+                    {
+                        game.HeroImage = GameActions.StoreImage(newHero, game.Id, "hero");
+                        found.Insert(found.Count > 0 && found[0] == "cover art" ? 1 : 0, "banner");
+                    }
+
+                    game.InfoCheckedUtc = DateTime.UtcNow;
+                    _state.SaveLibrary();
+                    vm.Refresh();
+                });
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(temp, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
+        {
+            Log($"Could not download information for {game.Title}: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            _downloadLock.Release();
+        }
+
+        return found.Count == 0 ? null : string.Join(", ", found);
+    }
+
+    /// <summary>
+    /// Identifies every game that has never been looked up (for example games added before this feature
+    /// existed) and downloads its information. Only confident matches are applied.
+    /// </summary>
+    public async Task<int> IdentifyLibraryAsync(bool onlyNew, CancellationToken ct = default)
+    {
+        if (await GetDatabaseAsync() is null)
+        {
+            return 0;
+        }
+
+        var updated = 0;
+        foreach (var vm in _state.Games.ToList())
+        {
+            ct.ThrowIfCancellationRequested();
+            var game = vm.Model;
+            if (onlyNew && game.InfoCheckedUtc is not null)
+            {
+                continue;
+            }
+
+            if (game.DatabaseName is null)
+            {
+                var result = await IdentifyAsync(vm);
+                if (result.Confident is { } match)
+                {
+                    GameIdentifier.Apply(game, match);
+                    vm.Refresh();
+                }
+            }
+
+            if (game.DatabaseName is not null)
+            {
+                if (await DownloadInfoAsync(vm, replaceArt: false, ct) is not null)
+                {
+                    updated++;
+                }
+            }
+            else
+            {
+                game.InfoCheckedUtc = DateTime.UtcNow;
+            }
+        }
+
+        _state.SaveLibrary();
+        if (updated > 0)
+        {
+            _state.SortGames();
+        }
+
+        return updated;
+    }
+
+    private void Log(string message)
+    {
+        try
+        {
+            File.AppendAllText(Path.Combine(_state.Paths.LogsDir, "launcher.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

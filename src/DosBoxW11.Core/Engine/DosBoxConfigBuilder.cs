@@ -76,17 +76,20 @@ public static class DosBoxConfigBuilder
         // --- CPU ---------------------------------------------------------------------------
         ini.Set("cpu", "core", s.CpuCore);
         ini.Set("cpu", "cputype", s.CpuType);
-        switch (s.CpuSpeed)
+        if (s.CpuSpeed == CpuSpeedMode.Max)
         {
-            case CpuSpeedMode.Max:
-                ini.Set("cpu", "cpu_cycles", "max");
-                ini.Set("cpu", "cpu_cycles_protected", "max");
-                break;
-            case CpuSpeedMode.Fixed:
-                ini.Set("cpu", "cpu_cycles", Math.Max(100, s.FixedCycles));
-                ini.Set("cpu", "cpu_cycles_protected", "auto");
+            ini.Set("cpu", "cpu_cycles", "max");
+            ini.Set("cpu", "cpu_cycles_protected", "max");
+        }
+        else if (FixedCycles(ctx) is int cycles)
+        {
+            // One fixed speed for real- and protected-mode code, like the original PC.
+            ini.Set("cpu", "cpu_cycles", cycles);
+            ini.Set("cpu", "cpu_cycles_protected", "auto");
+            if (s.CpuSpeed == CpuSpeedMode.Fixed)
+            {
                 ini.Set("cpu", "cpu_throttle", false);
-                break;
+            }
         }
 
         // --- Audio -------------------------------------------------------------------------
@@ -150,7 +153,7 @@ public static class DosBoxConfigBuilder
         ini.Set("dos", "lfn", true);
         ini.Set("cpu", "core", s.CpuCore);
         ini.Set("cpu", "cputype", s.CpuType is "auto" ? "auto" : s.CpuType);
-        ini.Set("cpu", "cycles", LegacyCycles(s));
+        ini.Set("cpu", "cycles", LegacyCycles(ctx));
         ini.Set("sblaster", "sbtype", s.SoundBlaster == "ess" ? "ess688" : s.SoundBlaster);
         ini.Set("gus", "gus", s.GravisUltrasound);
         ini.Set("midi", "mididevice", s.MidiDevice switch
@@ -211,7 +214,7 @@ public static class DosBoxConfigBuilder
             "pentium" or "pentium_mmx" => "pentium_slow",
             _ => "auto",
         });
-        ini.Set("cpu", "cycles", LegacyCycles(s));
+        ini.Set("cpu", "cycles", LegacyCycles(ctx));
         ini.Set("sblaster", "sbtype", s.SoundBlaster is "ess" ? "sb16" : s.SoundBlaster);
         ini.Set("gus", "gus", s.GravisUltrasound);
         ini.Set("midi", "mididevice", "default");
@@ -219,11 +222,22 @@ public static class DosBoxConfigBuilder
         return ini;
     }
 
-    private static string LegacyCycles(GameSettings s) => s.CpuSpeed switch
+    private static string LegacyCycles(Context ctx) =>
+        ctx.Settings.CpuSpeed == CpuSpeedMode.Max ? "max"
+        : FixedCycles(ctx) is int cycles ? "fixed " + cycles
+        : "auto";
+
+    /// <summary>
+    /// The fixed speed to emulate, or null to let the engine decide. Era mode uses the PC of the game's
+    /// release year and falls back to the engine default when the year is unknown.
+    /// </summary>
+    public static int? FixedCycles(Context ctx) => FixedCycles(ctx.Settings, ctx.Game.Year);
+
+    public static int? FixedCycles(GameSettings s, int? year) => s.CpuSpeed switch
     {
-        CpuSpeedMode.Max => "max",
-        CpuSpeedMode.Fixed => "fixed " + Math.Max(100, s.FixedCycles),
-        _ => "auto",
+        CpuSpeedMode.Fixed => Math.Max(100, s.FixedCycles),
+        CpuSpeedMode.Era => PcEras.ForYear(year)?.Cycles,
+        _ => null,
     };
 
     private static string MapMachineForLegacy(string machine, bool allowAll) => machine switch

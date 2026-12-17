@@ -31,10 +31,37 @@ public partial class MainWindow : FluentWindow
         DragLeave += (_, _) => DropOverlay.Visibility = Visibility.Collapsed;
         Drop += OnDrop;
         Closing += OnClosing;
-        Loaded += async (_, _) => await LibraryPage.CheckEngineAsync();
+        Loaded += async (_, _) =>
+        {
+            await LibraryPage.CheckEngineAsync();
+            await IdentifyNewGamesAsync();
+        };
     }
 
     public static MainWindow? Instance { get; private set; }
+
+    /// <summary>Identifies games that were never looked up and downloads their artwork and description.</summary>
+    private async Task IdentifyNewGamesAsync()
+    {
+        var state = Services.AppState.Current;
+        if (!state.Settings.DownloadGameInfo || state.Games.All(g => g.Model.InfoCheckedUtc is not null))
+        {
+            return;
+        }
+
+        try
+        {
+            var updated = await state.Info.IdentifyLibraryAsync(onlyNew: true);
+            if (updated > 0)
+            {
+                ShowToast(updated == 1 ? "Downloaded cover art and information for 1 game." : $"Downloaded cover art and information for {updated} games.");
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine(ex);
+        }
+    }
 
     public void ShowToast(string message)
     {

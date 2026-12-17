@@ -5,6 +5,7 @@ using DosBoxW11.App.Dialogs;
 using DosBoxW11.App.ViewModels;
 using DosBoxW11.Core.Detection;
 using DosBoxW11.Core.Engine;
+using DosBoxW11.Core.Metadata;
 using DosBoxW11.Core.Models;
 using DosBoxW11.Core.Util;
 
@@ -114,7 +115,8 @@ public static class GameActions
             return null;
         }
 
-        var dialog = new AddGameWindow(analysis, alreadyInLibraryFolder: extractedTo is not null) { Owner = owner };
+        var (db, identity) = await IdentifyForAddAsync(owner, analysis);
+        var dialog = new AddGameWindow(analysis, alreadyInLibraryFolder: extractedTo is not null, db, identity) { Owner = owner };
         if (dialog.ShowDialog() != true || dialog.Result is null)
         {
             TryDeleteFolder(extractedTo);
@@ -152,6 +154,10 @@ public static class GameActions
         var vm = State.AddGame(game);
         MainWindow.Instance?.ShowLibrary(vm);
         MainWindow.Instance?.ShowToast($"{game.Title} was added to your library.");
+        if (State.Settings.DownloadGameInfo && game.DatabaseName is not null)
+        {
+            _ = DownloadInfoInBackgroundAsync(vm);
+        }
 
         if (game.Status == GameStatus.NeedsInstall && dialog.InstallNow)
         {
@@ -159,6 +165,110 @@ public static class GameActions
         }
 
         return vm;
+    }
+
+    /// <summary>Loads the game database (showing progress only when it is not ready yet) and identifies the game.</summary>
+    private static async Task<(DosGameDatabase? Db, IdentifyResult Identity)> IdentifyForAddAsync(Window owner, ImportAnalysis analysis)
+    {
+        try
+        {
+            if (State.Info.IsDatabaseReady)
+            {
+                return (await State.Info.GetDatabaseAsync(), await State.Info.IdentifyAsync(analysis));
+            }
+
+            return await ProgressWindow.RunAsync(owner, "Identifying the game…", async (progress, ct) =>
+            {
+                progress.Report((0, "Loading the DOS game database…"));
+                var db = await State.Info.GetDatabaseAsync().WaitAsync(ct);
+                progress.Report((0, "Looking for a match…"));
+                var identity = db is null ? IdentifyResult.None : await State.Info.IdentifyAsync(analysis).WaitAsync(ct);
+                return (db, identity);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, IdentifyResult.None);
+        }
+    }
+
+    private static async Task DownloadInfoInBackgroundAsync(GameViewModel vm)
+    {
+        try
+        {
+            var found = await State.Info.DownloadInfoAsync(vm, replaceArt: false);
+            if (found is not null)
+            {
+                MainWindow.Instance?.ShowToast($"Downloaded {found} for {vm.Title}.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine(ex);
+        }
+    }
+
+    /// <summary>Lets the user identify a game in the library and downloads its artwork and description.</summary>
+    public static async Task IdentifyAsync(Window owner, GameViewModel vm)
+    {
+        DosGameDatabase? db;
+        IdentifyResult result;
+        try
+        {
+            (db, result) = await ProgressWindow.RunAsync(owner, "Identifying " + vm.Title, async (progress, ct) =>
+            {
+                progress.Report((0, "Loading the DOS game database…"));
+                var d = await State.Info.GetDatabaseAsync().WaitAsync(ct);
+                progress.Report((0, "Looking for a match…"));
+                return (d, d is null ? IdentifyResult.None : await State.Info.IdentifyAsync(vm).WaitAsync(ct));
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (db is null)
+        {
+            await Prompts.InfoAsync("Game database not available", "The DOS game database could not be loaded. Check your internet connection and try again.");
+            return;
+        }
+
+        var dialog = new IdentifyGameWindow(db, result.Matches, vm.Title, showDownloadOption: true) { Owner = owner };
+        if (dialog.ShowDialog() != true || dialog.Selected is not { } match)
+        {
+            return;
+        }
+
+        GameIdentifier.Apply(vm.Model, match);
+        vm.Model.Description = null;
+        vm.Model.InfoUrl = null;
+        State.SaveLibrary();
+        vm.Refresh();
+        State.SortGames();
+
+        if (!dialog.DownloadInfo)
+        {
+            return;
+        }
+
+        string? found;
+        try
+        {
+            found = await ProgressWindow.RunAsync(owner, "Downloading information for " + vm.Title, async (progress, ct) =>
+            {
+                progress.Report((0, "Downloading cover art and description…"));
+                return await State.Info.DownloadInfoAsync(vm, replaceArt: true, ct);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        MainWindow.Instance?.ShowToast(found is null
+            ? $"No artwork or description was found online for {vm.Title}."
+            : $"Downloaded {found} for {vm.Title}.");
     }
 
     private static string Remap(string path, string from, string to) =>
@@ -412,7 +522,7 @@ public static class GameActions
     public static string StoreImage(string file, string gameId, string kind)
     {
         Directory.CreateDirectory(State.Paths.CoversDir);
-        foreach (var old in Directory.EnumerateFiles(State.Paths.CoversDir, $"{gameId}-{kind}.*"))
+        foreach (var old in Directory.EnumerateFiles(State.Paths.CoversDir, $"{gameId}-{kind}*"))
         {
             try
             {
@@ -437,6 +547,15 @@ public static class GameActions
 
         Directory.CreateDirectory(folder);
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+    }
+
+    /// <summary>Opens a web page in the default browser.</summary>
+    public static void OpenUrl(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
     }
 
     public static void OpenFile(string file)

@@ -35,7 +35,23 @@ public sealed class Game
 
     public string? Genre { get; set; }
 
+    /// <summary>The user's own notes.</summary>
     public string? Notes { get; set; }
+
+    /// <summary>Description of the game, downloaded from Wikipedia.</summary>
+    public string? Description { get; set; }
+
+    /// <summary>Web page the description came from.</summary>
+    public string? InfoUrl { get; set; }
+
+    /// <summary>
+    /// Name of the game in the DOS game database (libretro naming, e.g. <c>Lion King, The</c>).
+    /// Used to find artwork. Null when the game has not been identified.
+    /// </summary>
+    public string? DatabaseName { get; set; }
+
+    /// <summary>When the game was last identified / its information downloaded. Null means never.</summary>
+    public DateTime? InfoCheckedUtc { get; set; }
 
     /// <summary>Host folder mounted as drive C: when the game is played. For installs this is the install target.</summary>
     public string GameFolder { get; set; } = string.Empty;

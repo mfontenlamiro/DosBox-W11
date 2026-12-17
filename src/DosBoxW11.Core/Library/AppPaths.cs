@@ -32,6 +32,9 @@ public sealed class AppPaths
 
     public string LogsDir => Path.Combine(DataRoot, "logs");
 
+    /// <summary>Downloaded copy of the DOS game database.</summary>
+    public string GameDbFile => Path.Combine(DataRoot, "gamedb", "DOS.dat");
+
     public string CapturesFor(string gameId) => Path.Combine(CapturesRoot, gameId);
 
     public string ConfigFor(string gameId) => Path.Combine(ConfigsDir, gameId + ".conf");

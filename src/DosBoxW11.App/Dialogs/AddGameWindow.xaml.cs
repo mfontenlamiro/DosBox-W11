@@ -5,6 +5,7 @@ using DosBoxW11.App.Converters;
 using DosBoxW11.App.Services;
 using DosBoxW11.App.ViewModels;
 using DosBoxW11.Core.Detection;
+using DosBoxW11.Core.Metadata;
 using DosBoxW11.Core.Models;
 using DosBoxW11.Core.Util;
 using Wpf.Ui.Controls;
@@ -16,13 +17,18 @@ public partial class AddGameWindow : FluentWindow
 {
     private readonly ImportAnalysis _analysis;
     private readonly bool _alreadyInLibraryFolder;
+    private readonly DosGameDatabase? _db;
+    private readonly IdentifyResult _identity;
+    private GameMatch? _match;
     private string? _coverPath;
     private bool _installFolderEdited;
 
-    public AddGameWindow(ImportAnalysis analysis, bool alreadyInLibraryFolder)
+    public AddGameWindow(ImportAnalysis analysis, bool alreadyInLibraryFolder, DosGameDatabase? db = null, IdentifyResult? identity = null)
     {
         InitializeComponent();
         _analysis = analysis;
+        _db = db;
+        _identity = identity ?? IdentifyResult.None;
         _alreadyInLibraryFolder = alreadyInLibraryFolder;
         _coverPath = analysis.CoverImage;
 
@@ -80,9 +86,86 @@ public partial class AddGameWindow : FluentWindow
             ReadyRadio.IsChecked = true;
         }
 
+        NoProgramNotice.IsOpen = all.Count == 0 && analysis.Kind == SourceKind.Folder && analysis.ImportedConfig is null;
+
         UpdateInstallFolder();
         InstallFolderBox.TextChanged += (_, _) => _installFolderEdited = InstallFolderBox.IsKeyboardFocusWithin || _installFolderEdited;
+        ShowIdentity();
         UpdateCover();
+    }
+
+    /// <summary>The database game the user confirmed, if any.</summary>
+    public GameMatch? Match => _match;
+
+    private void ShowIdentity()
+    {
+        if (_db is null)
+        {
+            return;
+        }
+
+        IdentityPanel.Visibility = Visibility.Visible;
+        if (_identity.Confident is { } confident)
+        {
+            UseMatch(confident);
+        }
+        else if (_identity.Best is { Score: >= 20 } guess)
+        {
+            IdentityIcon.Symbol = SymbolRegular.QuestionCircle24;
+            IdentityText.Text = $"Is this {guess.Title}?";
+            IdentityDetail.Text = guess.Summary;
+            AcceptMatchButton.Visibility = Visibility.Visible;
+            ChooseMatchButton.Content = "Choose…";
+        }
+        else
+        {
+            IdentityIcon.Symbol = SymbolRegular.Search24;
+            IdentityText.Text = "Game not recognised";
+            IdentityDetail.Text = "Find it in the DOS game database to get its name, cover art and details.";
+            AcceptMatchButton.Visibility = Visibility.Collapsed;
+            ChooseMatchButton.Content = "Find game…";
+        }
+    }
+
+    private void UseMatch(GameMatch match)
+    {
+        _match = match;
+        TitleBox.Text = match.Title;
+        IdentityIcon.Symbol = SymbolRegular.CheckmarkCircle24;
+        IdentityText.Text = "Identified: " + match.Title;
+        IdentityDetail.Text = match.Kind == MatchKind.Title ? match.Summary : $"{match.Summary}  —  {match.Reason}";
+        AcceptMatchButton.Visibility = Visibility.Collapsed;
+        ChooseMatchButton.Content = "Not right?";
+
+        // The identifying file is usually the main program.
+        if (match.MatchedFile is { } file && GameExeBox.ItemsSource is IEnumerable<ExeItem> items
+            && items.FirstOrDefault(i => i.Path is not null && Path.GetFileName(i.Path.Replace('\\', '/')).Equals(file, StringComparison.OrdinalIgnoreCase)) is { } exe
+            && _analysis.Candidates.FirstOrDefault(c => c.RelativePath == exe.Path)?.Role is ExecutableRole.Game or ExecutableRole.Utility)
+        {
+            GameExeBox.SelectedItem = exe;
+        }
+    }
+
+    private void OnAcceptMatch(object sender, RoutedEventArgs e)
+    {
+        if (_identity.Best is { } best)
+        {
+            UseMatch(best);
+        }
+    }
+
+    private void OnChooseMatch(object sender, RoutedEventArgs e)
+    {
+        if (_db is null)
+        {
+            return;
+        }
+
+        var dialog = new IdentifyGameWindow(_db, _identity.Matches, TitleBox.Text.Trim(), showDownloadOption: false) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Selected is { } selected)
+        {
+            UseMatch(selected);
+        }
     }
 
     public Game? Result { get; private set; }
@@ -205,6 +288,10 @@ public partial class AddGameWindow : FluentWindow
 
         var game = GameImporter.CreateGame(_analysis, title, gameFolder, install, exe, setup, installer);
         game.ExecutableArguments = string.IsNullOrWhiteSpace(ArgsBox.Text) ? null : ArgsBox.Text.Trim();
+        if (_match is not null)
+        {
+            GameIdentifier.Apply(game, _match, replaceTitle: false);
+        }
         if (_coverPath is not null && _coverPath != _analysis.CoverImage)
         {
             game.CoverImage = GameActions.StoreImage(_coverPath, game.Id, "cover");
