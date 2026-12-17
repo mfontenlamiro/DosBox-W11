@@ -61,4 +61,21 @@ public class RemovalTests
         var plan = GameRemoval.Plan(game, new[] { game }, Path.Combine(tmp.Path, "Games"));
         Assert.Equal(new[] { "Game.cue", "Game.bin" }, plan.Select(i => Path.GetFileName(i.Path)));
     }
+
+    [Fact]
+    public void FilesSharedOnlyByGamesRemovedTogetherCanBeDeleted()
+    {
+        using var tmp = new TempDir();
+        tmp.File(@"PC Games\shared.iso", 10);
+        var iso = Path.Combine(tmp.Path, "PC Games", "shared.iso");
+        var a = new Game { Title = "A", GameFolder = Path.Combine(tmp.Path, "missing-a") };
+        var b = new Game { Title = "B", GameFolder = Path.Combine(tmp.Path, "missing-b") };
+        a.CdImages.Add(iso);
+        b.CdImages.Add(iso);
+
+        // Removing A alone keeps the image B needs; removing both frees it.
+        Assert.False(GameRemoval.Plan(a, new[] { a, b }, tmp.Path).Single().CanDelete);
+        var remaining = Array.Empty<Game>();
+        Assert.True(GameRemoval.Plan(a, remaining.Append(a), tmp.Path).Single().CanDelete);
+    }
 }

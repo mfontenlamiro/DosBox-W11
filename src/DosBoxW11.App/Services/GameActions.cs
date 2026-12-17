@@ -985,38 +985,7 @@ public static class GameActions
         MainWindow.Instance?.ShowLibrary();
         MainWindow.Instance?.LibraryPage.Select(null);
 
-        var failed = new List<string>();
-        if (toDelete.Count > 0)
-        {
-            using var activity = Activity.Begin($"Deleting the files of {game.Title}…");
-            await Task.Run(() =>
-            {
-                foreach (var item in toDelete)
-                {
-                    try
-                    {
-                        if (item.IsFolder)
-                        {
-                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(item.Path,
-                                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-                        }
-                        else
-                        {
-                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path,
-                                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-                        }
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or System.Security.SecurityException)
-                    {
-                        lock (failed)
-                        {
-                            failed.Add($"{item.Path} ({ex.Message})");
-                        }
-                    }
-                }
-            });
-        }
-
+        var failed = await DeleteFilesAsync(toDelete, game.Title);
         if (failed.Count > 0)
         {
             await Prompts.InfoAsync("Some files were not deleted", "These could not be deleted:\n• " + string.Join("\n• ", failed));
@@ -1025,6 +994,121 @@ public static class GameActions
         MainWindow.Instance?.ShowToast(toDelete.Count > 0 && failed.Count == 0
             ? $"{game.Title} was removed and its files were deleted."
             : $"{game.Title} was removed from your library.");
+    }
+
+    /// <summary>Lets the user tick several games and remove them at once; deleting files is opt-in and confirmed.</summary>
+    public static async Task RemoveManyAsync(Window owner, GameViewModel? preselected = null)
+    {
+        if (State.Games.Count == 0)
+        {
+            return;
+        }
+
+        var window = new RemoveGamesWindow(State.Games, preselected) { Owner = owner };
+        if (window.ShowDialog() != true)
+        {
+            return;
+        }
+
+        var chosen = window.Selected.Where(g => !g.IsRunning).ToList();
+        if (chosen.Count == 0)
+        {
+            return;
+        }
+
+        var toDelete = new List<RemovalItem>();
+        var kept = new List<RemovalItem>();
+        if (window.DeleteGameFiles || window.DeleteOriginals)
+        {
+            var chosenIds = chosen.Select(g => g.Id).ToHashSet();
+            var remaining = State.Games.Where(g => !chosenIds.Contains(g.Id)).Select(g => g.Model).ToList();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var g in chosen)
+            {
+                foreach (var item in GameRemoval.Plan(g.Model, remaining.Append(g.Model), State.GamesFolder))
+                {
+                    var wanted = item.Kind == RemovalKind.GameFiles ? window.DeleteGameFiles : window.DeleteOriginals;
+                    if (!wanted || !seen.Add(item.Path))
+                    {
+                        continue;
+                    }
+
+                    (item.CanDelete ? toDelete : kept).Add(item);
+                }
+            }
+
+            // A folder that is deleted anyway covers what is inside it.
+            toDelete = toDelete.Where(i => !toDelete.Any(f => f.IsFolder && !ReferenceEquals(f, i) && GameRemoval.IsInside(i.Path, f.Path))).ToList();
+
+            if (toDelete.Count > 0)
+            {
+                var list = string.Join("\n• ", toDelete.Take(12).Select(i => i.Path)) + (toDelete.Count > 12 ? $"\n…and {toDelete.Count - 12} more" : string.Empty);
+                var keptText = kept.Count == 0 ? string.Empty
+                    : "\n\nKept (still needed):\n• " + string.Join("\n• ", kept.Take(6).Select(i => $"{i.Path} ({i.KeptBecause})")) + (kept.Count > 6 ? $"\n…and {kept.Count - 6} more" : string.Empty);
+                if (!await Prompts.ConfirmAsync(
+                        $"Delete the files of {chosen.Count} game(s)?",
+                        $"These will be deleted (to the Recycle Bin where possible):\n• {list}{keptText}",
+                        "Delete files"))
+                {
+                    return;
+                }
+            }
+        }
+
+        foreach (var g in chosen)
+        {
+            State.RemoveGame(g);
+        }
+
+        MainWindow.Instance?.ShowLibrary();
+        MainWindow.Instance?.LibraryPage.Select(null);
+        var failed = await DeleteFilesAsync(toDelete, chosen.Count == 1 ? chosen[0].Title : $"{chosen.Count} games");
+        if (failed.Count > 0)
+        {
+            await Prompts.InfoAsync("Some files were not deleted", "These could not be deleted:\n• " + string.Join("\n• ", failed.Take(15)));
+        }
+
+        MainWindow.Instance?.ShowToast((chosen.Count == 1 ? "Removed 1 game" : $"Removed {chosen.Count} games")
+            + (toDelete.Count > 0 && failed.Count == 0 ? " and deleted their files." : " from your library."));
+    }
+
+    /// <summary>Deletes files and folders to the Recycle Bin where Windows allows it. Returns what could not be deleted.</summary>
+    private static async Task<List<string>> DeleteFilesAsync(IReadOnlyList<RemovalItem> items, string what)
+    {
+        var failed = new List<string>();
+        if (items.Count == 0)
+        {
+            return failed;
+        }
+
+        using var activity = Activity.Begin($"Deleting the files of {what}…");
+        await Task.Run(() =>
+        {
+            foreach (var item in items)
+            {
+                try
+                {
+                    if (item.IsFolder)
+                    {
+                        if (Directory.Exists(item.Path))
+                        {
+                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(item.Path,
+                                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                        }
+                    }
+                    else if (File.Exists(item.Path))
+                    {
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path,
+                            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or System.Security.SecurityException)
+                {
+                    failed.Add($"{item.Path} ({ex.Message})");
+                }
+            }
+        });
+        return failed;
     }
 
     // ---- Engine -------------------------------------------------------------------------------

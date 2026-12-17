@@ -19,6 +19,9 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   its game folder or installation files folder, change settings, mark it as a favourite, identify it,
   create a desktop shortcut or remove it. Removing keeps the files on disk unless you tick "Also delete
   the game's files from disk" (sent to the Recycle Bin); folders and images other games use are never deleted.
+- **Remove games…** (above the game grid, or "Remove several games…" in the right-click menu) lists the
+  whole library with tick boxes, a search box and filters (e.g. Windows games, manual install), to remove
+  many games at once. Deleting their files is again opt-in and asked once more with the list of paths.
 - Custom cover and banner art, and desktop shortcuts that launch a game directly (`DOSBoxW11.exe --play <id>`).
 
 **Adding games** (Add folder of games, Add folder, Add game, or drag and drop onto the window)

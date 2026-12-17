@@ -301,6 +301,7 @@ public partial class LibraryPage : UserControl
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Remove from library…", SymbolRegular.Delete24, async () => await GameActions.RemoveAsync(owner, game)));
+        menu.Items.Add(Item("Remove several games…", SymbolRegular.DeleteLines20, async () => await GameActions.RemoveManyAsync(owner, game)));
         return menu;
     }
 
@@ -310,6 +311,8 @@ public partial class LibraryPage : UserControl
         item.Click += (_, _) => action();
         return item;
     }
+
+    private async void OnRemoveMany(object sender, RoutedEventArgs e) => await GameActions.RemoveManyAsync(Window.GetWindow(this)!);
 
     private async void OnAddFolder(object sender, RoutedEventArgs e) => await GameActions.AddFolderAsync(Window.GetWindow(this)!);
 

@@ -304,6 +304,13 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
                             Orientation="Horizontal">
+                            <ui:Button
+                                Margin="0,0,16,0"
+                                Appearance="Transparent"
+                                Click="OnRemoveMany"
+                                Content="Remove games…"
+                                Icon="{ui:SymbolIcon Delete24}"
+                                ToolTip="Tick several games and remove them at once" />
                             <TextBlock
                                 Margin="0,0,8,0"
                                 VerticalAlignment="Center"
