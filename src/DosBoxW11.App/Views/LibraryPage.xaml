@@ -57,7 +57,11 @@
                     SelectionChanged="OnGameSelected">
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:GameViewModel}">
-                            <Grid Margin="0,2">
+                            <Grid
+                                Margin="0,2"
+                                Background="Transparent"
+                                MouseRightButtonUp="OnCardRightClick"
+                                Tag="{Binding}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -264,6 +268,7 @@
                                 <DataTemplate DataType="{x:Type vm:GameViewModel}">
                                     <Button
                                         Click="OnCardClick"
+                                        MouseRightButtonUp="OnCardRightClick"
                                         Style="{StaticResource CoverCard}"
                                         Tag="{Binding}">
                                         <StackPanel>

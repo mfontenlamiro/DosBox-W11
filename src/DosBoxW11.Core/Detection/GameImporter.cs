@@ -512,7 +512,8 @@ public static class GameImporter
         }
     }
 
-    private static IEnumerable<string> SafeCueFiles(string cue)
+    /// <summary>The data files (.bin) a cue sheet refers to, relative to the cue sheet.</summary>
+    public static IEnumerable<string> SafeCueFiles(string cue)
     {
         try
         {

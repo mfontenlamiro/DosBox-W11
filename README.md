@@ -15,6 +15,10 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - A game page for each game with a hero banner, a big PLAY / INSTALL button, play time, last played,
   screenshots, notes and details.
 - Play-time tracking, launch count and a "Now playing" bar with *Show game* and *Stop* buttons.
+- Right-click any game (in the grid, the side list or "Recently played") to play or install it, open
+  its game folder or installation files folder, change settings, mark it as a favourite, identify it,
+  create a desktop shortcut or remove it. Removing keeps the files on disk unless you tick "Also delete
+  the game's files from disk" (sent to the Recycle Bin); folders and images other games use are never deleted.
 - Custom cover and banner art, and desktop shortcuts that launch a game directly (`DOSBoxW11.exe --play <id>`).
 
 **Adding games** (Add folder of games, Add folder, Add game, or drag and drop onto the window)

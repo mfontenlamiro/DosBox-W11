@@ -1,3 +1,4 @@
+using System.IO;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -243,22 +244,64 @@ public partial class LibraryPage : UserControl
             return;
         }
 
-        var owner = Window.GetWindow(this)!;
+        var menu = BuildGameMenu(Window.GetWindow(this)!, game, RefreshView);
+        menu.PlacementTarget = element;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    /// <summary>The right-click menu of a game, used everywhere a game is shown.</summary>
+    internal static ContextMenu BuildGameMenu(Window owner, GameViewModel game, Action refresh)
+    {
+        var m = game.Model;
         var menu = new ContextMenu();
-        menu.Items.Add(Item(game.IsInstalled ? "Play" : "Install", SymbolRegular.Play24, async () => await GameActions.PlayAsync(owner, game)));
+        menu.Items.Add(Item(game.IsRunning ? "Show game" : game.IsInstalled ? "Play" : "Install", SymbolRegular.Play24, async () =>
+        {
+            if (game.IsRunning)
+            {
+                AppState.Current.Launcher.Focus();
+            }
+            else
+            {
+                await GameActions.PlayAsync(owner, game);
+            }
+        }));
+        menu.Items.Add(new Separator());
+
+        var gameFolder = Item("Open game folder", SymbolRegular.FolderOpen24, () => GameActions.OpenFolder(m.GameFolder));
+        gameFolder.IsEnabled = Directory.Exists(m.GameFolder);
+        gameFolder.ToolTip = m.GameFolder;
+        menu.Items.Add(gameFolder);
+
+        // Where the game was installed from, or where its CD / floppy images are.
+        var originals = new[] { m.InstallSourceFolder, m.CdFolder }
+            .Concat(m.CdImages.Concat(m.InstallImages).Concat(m.FloppyImages).Select(Path.GetDirectoryName))
+            .FirstOrDefault(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f)
+                                 && !string.Equals(Path.GetFullPath(f), Path.GetFullPath(m.GameFolder), StringComparison.OrdinalIgnoreCase));
+        if (originals is not null)
+        {
+            var item = Item("Open installation files folder", SymbolRegular.FolderOpen24, () => GameActions.OpenFolder(originals));
+            item.ToolTip = originals;
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new Separator());
         menu.Items.Add(Item("Settings", SymbolRegular.Settings24, () => GameActions.EditSettings(owner, game)));
         menu.Items.Add(Item(game.Favorite ? "Remove from favorites" : "Add to favorites", SymbolRegular.Star24, () =>
         {
             game.Favorite = !game.Favorite;
             AppState.Current.SaveLibrary();
-            RefreshView();
+            refresh();
         }));
         menu.Items.Add(Item("Identify game and download info…", SymbolRegular.Search24, async () => await GameActions.IdentifyAsync(owner, game)));
+        if (game.IsInstalled)
+        {
+            menu.Items.Add(Item("Create desktop shortcut", SymbolRegular.Desktop24, () => GameActions.CreateShortcut(game)));
+        }
+
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Remove from library", SymbolRegular.Delete24, async () => await GameActions.RemoveAsync(owner, game)));
-        menu.PlacementTarget = element;
-        menu.IsOpen = true;
-        e.Handled = true;
+        menu.Items.Add(Item("Remove from library…", SymbolRegular.Delete24, async () => await GameActions.RemoveAsync(owner, game)));
+        return menu;
     }
 
     internal static MenuItem Item(string header, SymbolRegular icon, Action action)

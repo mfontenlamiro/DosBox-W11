@@ -5,6 +5,7 @@ using DosBoxW11.App.Dialogs;
 using DosBoxW11.App.ViewModels;
 using DosBoxW11.Core.Detection;
 using DosBoxW11.Core.Engine;
+using DosBoxW11.Core.Library;
 using DosBoxW11.Core.Metadata;
 using DosBoxW11.Core.Models;
 using DosBoxW11.Core.Util;
@@ -877,49 +878,153 @@ public static class GameActions
         }
     }
 
+    /// <summary>
+    /// Removes a game from the library. Deleting its files from disk is a separate choice the user has to
+    /// tick; deleted files go to the Recycle Bin where Windows allows it.
+    /// </summary>
     public static async Task RemoveAsync(Window owner, GameViewModel game)
     {
-        var managed = IsInside(game.Model.GameFolder, State.GamesFolder);
-        var box = new Wpf.Ui.Controls.MessageBox
+        if (game.IsRunning)
+        {
+            await Prompts.InfoAsync($"{game.Title} is running", "Close the game before removing it.");
+            return;
+        }
+
+        var plan = GameRemoval.Plan(game.Model, State.Games.Select(g => g.Model), State.GamesFolder);
+        var gameFiles = plan.Where(i => i.Kind == RemovalKind.GameFiles).ToList();
+        var originals = plan.Where(i => i.Kind == RemovalKind.Originals).ToList();
+
+        var panel = new System.Windows.Controls.StackPanel { MaxWidth = 520 };
+        panel.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = "The game is removed from your library. Its files stay on disk unless you tick a box below.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        System.Windows.Controls.CheckBox? AddChoice(string text, IReadOnlyList<RemovalItem> items)
+        {
+            if (items.Count == 0)
+            {
+                return null;
+            }
+
+            var deletable = items.Where(i => i.CanDelete).ToList();
+            var box = new System.Windows.Controls.CheckBox { Content = text, IsChecked = false, Margin = new Thickness(0, 14, 0, 2), IsEnabled = deletable.Count > 0 };
+            panel.Children.Add(box);
+            foreach (var item in items)
+            {
+                panel.Children.Add(new System.Windows.Controls.TextBlock
+                {
+                    Text = (item.CanDelete ? "• " : "• Kept: ") + item.Path + (item.CanDelete ? string.Empty : $" ({item.KeptBecause})"),
+                    Margin = new Thickness(28, 0, 0, 0),
+                    FontSize = 12,
+                    Opacity = 0.75,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
+
+            return box;
+        }
+
+        var deleteGame = AddChoice("Also delete the game's files from disk", gameFiles);
+        var deleteOriginals = AddChoice("Also delete the original files it was installed from", originals);
+        if (deleteGame is not null || deleteOriginals is not null)
+        {
+            panel.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = "Deleted files go to the Recycle Bin. Files on network drives can't go there and are deleted permanently. Saved games inside the game folder are deleted too.",
+                Margin = new Thickness(0, 14, 0, 0),
+                FontSize = 12,
+                Opacity = 0.75,
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
+        var dialog = new Wpf.Ui.Controls.MessageBox
         {
             Title = $"Remove {game.Title}?",
-            Content = managed
-                ? "The game will be removed from your library. Its files are in your DOSBox W11 games folder; you can delete them too (saved games included)."
-                : "The game will be removed from your library. Its files on disk are not touched.",
+            Content = panel,
             PrimaryButtonText = "Remove",
-            SecondaryButtonText = managed ? "Remove and delete files" : string.Empty,
-            IsSecondaryButtonEnabled = managed,
             CloseButtonText = "Cancel",
             PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Primary,
-            SecondaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Danger,
         };
-        var result = await box.ShowDialogAsync();
-        if (result == Wpf.Ui.Controls.MessageBoxResult.None)
+
+        void Update(object? s, RoutedEventArgs e)
+        {
+            var deleting = deleteGame?.IsChecked == true || deleteOriginals?.IsChecked == true;
+            dialog.PrimaryButtonText = deleting ? "Remove and delete files" : "Remove";
+            dialog.PrimaryButtonAppearance = deleting ? Wpf.Ui.Controls.ControlAppearance.Danger : Wpf.Ui.Controls.ControlAppearance.Primary;
+        }
+
+        foreach (var box in new[] { deleteGame, deleteOriginals })
+        {
+            if (box is not null)
+            {
+                box.Checked += Update;
+                box.Unchecked += Update;
+            }
+        }
+
+        if (await dialog.ShowDialogAsync() != Wpf.Ui.Controls.MessageBoxResult.Primary)
         {
             return;
         }
 
-        State.RemoveGame(game);
-        if (result == Wpf.Ui.Controls.MessageBoxResult.Secondary && managed)
+        var toDelete = new List<RemovalItem>();
+        if (deleteGame?.IsChecked == true)
         {
-            TryDeleteFolder(game.Model.GameFolder);
+            toDelete.AddRange(gameFiles.Where(i => i.CanDelete));
         }
 
+        if (deleteOriginals?.IsChecked == true)
+        {
+            toDelete.AddRange(originals.Where(i => i.CanDelete));
+        }
+
+        State.RemoveGame(game);
         MainWindow.Instance?.ShowLibrary();
         MainWindow.Instance?.LibraryPage.Select(null);
-        MainWindow.Instance?.ShowToast($"{game.Title} was removed from your library.");
-    }
 
-    private static bool IsInside(string path, string folder)
-    {
-        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder))
+        var failed = new List<string>();
+        if (toDelete.Count > 0)
         {
-            return false;
+            using var activity = Activity.Begin($"Deleting the files of {game.Title}…");
+            await Task.Run(() =>
+            {
+                foreach (var item in toDelete)
+                {
+                    try
+                    {
+                        if (item.IsFolder)
+                        {
+                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(item.Path,
+                                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                        }
+                        else
+                        {
+                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path,
+                                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or System.Security.SecurityException)
+                    {
+                        lock (failed)
+                        {
+                            failed.Add($"{item.Path} ({ex.Message})");
+                        }
+                    }
+                }
+            });
         }
 
-        var p = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var f = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return p.StartsWith(f, StringComparison.OrdinalIgnoreCase) && p.Length > f.Length;
+        if (failed.Count > 0)
+        {
+            await Prompts.InfoAsync("Some files were not deleted", "These could not be deleted:\n• " + string.Join("\n• ", failed));
+        }
+
+        MainWindow.Instance?.ShowToast(toDelete.Count > 0 && failed.Count == 0
+            ? $"{game.Title} was removed and its files were deleted."
+            : $"{game.Title} was removed from your library.");
     }
 
     // ---- Engine -------------------------------------------------------------------------------
