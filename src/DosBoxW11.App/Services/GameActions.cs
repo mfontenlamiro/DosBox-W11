@@ -192,7 +192,7 @@ public static class GameActions
         {
             var analysis = entry.Kind == SourceKind.Archive ? GameImporter.AnalyzeArchive(entry.Path) : GameImporter.Analyze(entry.Path);
             var identity = db is null ? IdentifyResult.None : GameIdentifier.Identify(db, analysis);
-            return new ImportReviewItem(entry, root, analysis, identity, CollectionScanner.Predict(analysis));
+            return new ImportReviewItem(entry, root, analysis, identity, CollectionScanner.Predict(analysis, identity));
         }
         catch (Exception ex)
         {
@@ -635,6 +635,12 @@ public static class GameActions
     public static async Task InstallAsync(Window owner, GameViewModel game)
     {
         var m = game.Model;
+        if (m.WindowsInstaller)
+        {
+            await InstallWithGogInstallerAsync(game);
+            return;
+        }
+
         var media = m.InstallMedia == InstallMediaKind.Floppy ? "floppy drive A:" : "CD-ROM drive D:";
         var ok = await Prompts.ConfirmAsync(
             $"Install {game.Title}",
@@ -655,6 +661,43 @@ public static class GameActions
         }
 
         await CompleteInstallAsync(owner, game);
+    }
+
+    /// <summary>Runs a GOG.com installer on Windows (with its progress window) and imports the installed game.</summary>
+    private static async Task InstallWithGogInstallerAsync(GameViewModel game)
+    {
+        if (AutoInstaller.IsRunning)
+        {
+            await Prompts.InfoAsync("Automatic installs are running", "Wait until they finish, or stop them with the X next to the progress circle at the top right.");
+            return;
+        }
+
+        var ok = await Prompts.ConfirmAsync(
+            $"Install {game.Title}",
+            "This game comes with its GOG.com installer, a Windows program. It runs on Windows (not in DOSBox) and shows its progress; you don't have to answer anything. "
+            + "If Windows asks for permission, click Yes.\n\n"
+            + $"The game is installed to:\n{game.Model.GameFolder}\n\nThe game's own DOSBox settings from GOG are used to play it.",
+            "Install");
+        if (!ok)
+        {
+            return;
+        }
+
+        bool? result;
+        using (var activity = Activity.Begin($"Installing {game.Title}…", canCancel: true))
+        {
+            result = await GogInstaller.InstallAsync(game, unattended: false, activity.Token);
+        }
+
+        if (result == true)
+        {
+            MainWindow.Instance?.ShowToast($"{game.Title} is installed and ready to play.");
+            _ = State.Info.IdentifyLibraryAsync(onlyNew: true);
+        }
+        else if (result == false)
+        {
+            await Prompts.InfoAsync($"{game.Title} was not installed", game.Model.AutoInstallNote ?? "The installation did not finish.");
+        }
     }
 
     /// <summary>Looks for the installed game and asks the user to confirm the main program.</summary>
@@ -687,7 +730,7 @@ public static class GameActions
     }
 
     /// <summary>Records a finished installation: the game's program, and its CD for games that need it to play.</summary>
-    public static void MarkInstalled(GameViewModel game, string executable, string? setup)
+    public static void MarkInstalled(GameViewModel game, string? executable, string? setup)
     {
         game.Model.Executable = executable;
         game.Model.SetupExecutable = setup;

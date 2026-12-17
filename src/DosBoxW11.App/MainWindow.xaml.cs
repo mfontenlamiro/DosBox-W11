@@ -35,11 +35,36 @@ public partial class MainWindow : FluentWindow
         Loaded += async (_, _) =>
         {
             await LibraryPage.CheckEngineAsync();
+            await UpgradeGogInstallersAsync();
             await IdentifyNewGamesAsync();
         };
     }
 
     public static MainWindow? Instance { get; private set; }
+
+    /// <summary>Recognises GOG.com installers in games added by earlier versions, which took them for DOS installers.</summary>
+    private static async Task UpgradeGogInstallersAsync()
+    {
+        var state = Services.AppState.Current;
+        var candidates = state.Games.Where(g => g.NeedsInstall && !g.Model.WindowsInstaller).ToList();
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        var changed = await Task.Run(() => candidates.Where(g => Core.Detection.CollectionScanner.UpgradeGogInstaller(g.Model)).ToList());
+        foreach (var g in changed)
+        {
+            g.Model.InfoCheckedUtc = null;
+            g.Refresh();
+        }
+
+        if (changed.Count > 0)
+        {
+            state.SaveLibrary();
+            Instance?.LibraryPage.RefreshView();
+        }
+    }
 
     /// <summary>Identifies games that were never looked up and downloads their artwork and description.</summary>
     private async Task IdentifyNewGamesAsync()

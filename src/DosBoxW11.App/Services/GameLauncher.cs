@@ -218,7 +218,8 @@ public sealed class GameLauncher
         }
     }
 
-    private void Log(string message)
+    /// <summary>Appends a line to launcher.log.</summary>
+    public void Log(string message)
     {
         try
         {

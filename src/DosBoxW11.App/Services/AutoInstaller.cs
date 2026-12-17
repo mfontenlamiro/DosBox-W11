@@ -103,6 +103,11 @@ public static class AutoInstaller
         }
 
         MainWindow.Instance?.LibraryPage.RefreshView();
+        if (installed.Count > 0 && State.Settings.DownloadGameInfo)
+        {
+            _ = State.Info.IdentifyLibraryAsync(onlyNew: true);
+        }
+
         if (installed.Count + failed.Count + windows.Count == 0)
         {
             return;
@@ -131,6 +136,12 @@ public static class AutoInstaller
         if (string.IsNullOrWhiteSpace(model.InstallerExecutable))
         {
             return Fail(game, "No installer program is set for this game.");
+        }
+
+        await Task.Run(() => CollectionScanner.UpgradeGogInstaller(model));
+        if (model.WindowsInstaller && !model.IsWindowsGame)
+        {
+            return await GogInstaller.InstallAsync(game, unattended: true, userToken);
         }
 
         if (!string.IsNullOrEmpty(model.InstallSourceFolder)

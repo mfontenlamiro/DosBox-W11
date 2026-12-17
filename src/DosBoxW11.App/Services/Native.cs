@@ -104,4 +104,34 @@ public static class Native
         public int X;
         public int Y;
     }
+
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+    private static extern int WNetGetConnection(string localName, StringBuilder remoteName, ref int length);
+
+    /// <summary>
+    /// Turns a path on a mapped network drive (Z:\Games) into its network path (\\server\share\Games).
+    /// Programs that run as administrator do not see the user's mapped drives, but they can use network paths.
+    /// </summary>
+    public static string ToNetworkPath(string path)
+    {
+        if (path.Length < 3 || path[1] != ':' || !char.IsLetter(path[0]))
+        {
+            return path;
+        }
+
+        try
+        {
+            var sb = new StringBuilder(512);
+            var length = sb.Capacity;
+            if (WNetGetConnection(path[..2], sb, ref length) == 0 && sb.Length > 0)
+            {
+                return sb.ToString().TrimEnd('\\') + path[2..];
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+        }
+
+        return path;
+    }
 }

@@ -86,7 +86,7 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
     public string StatusText => Outcome switch
     {
         ImportOutcome.Ready => "READY TO PLAY",
-        ImportOutcome.NeedsInstall => "NEEDS INSTALLING",
+        ImportOutcome.NeedsInstall => Analysis?.GogInstaller is not null ? "GOG INSTALLER" : "NEEDS INSTALLING",
         ImportOutcome.WindowsOnly => "WINDOWS GAME",
         _ => "CAN'T BE ADDED",
     };
@@ -109,8 +109,12 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
     public string StatusHelp => Outcome switch
     {
         ImportOutcome.Ready => "The game's program was found. It is added ready to play.",
-        ImportOutcome.NeedsInstall => "Only an installer was found. The game must be installed before it can be played.",
-        ImportOutcome.WindowsOnly => "Only Windows programs were found. This is a Windows game; DOSBox runs DOS games only.",
+        ImportOutcome.NeedsInstall => Analysis?.GogInstaller is not null
+            ? "A GOG.com installer. It runs on Windows without questions and the game's own DOSBox settings are used."
+            : "Only an installer was found. The game must be installed before it can be played.",
+        ImportOutcome.WindowsOnly => Analysis?.GogInstaller is not null
+            ? "A GOG.com installer for a game released after the DOS era, so most likely a Windows game. DOSBox runs DOS games only."
+            : "Only Windows programs were found. This is a Windows game; DOSBox runs DOS games only.",
         _ => Error ?? "No DOS program or installer was found, so this cannot be added.",
     };
 

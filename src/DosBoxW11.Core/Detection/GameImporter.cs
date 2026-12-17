@@ -48,6 +48,12 @@ public sealed class ImportAnalysis
     /// <summary>Windows programs found (DOSBox cannot run them).</summary>
     public List<string> WindowsPrograms { get; } = new();
 
+    /// <summary>A GOG.com offline installer (a Windows program that installs a DOS game), relative to the source.</summary>
+    public string? GogInstaller { get; set; }
+
+    /// <summary>Release year found in the folder or file name ("Doom (December 10, 1993)").</summary>
+    public int? YearInName { get; set; }
+
     /// <summary>Programs and disk images inside a ZIP archive (with their CRC), for identification before extracting.</summary>
     public List<Metadata.HostFile> ArchiveFiles { get; } = new();
 
@@ -135,6 +141,20 @@ public static class GameImporter
 
         FindImages(folder, a);
         a.CoverImage = FindCover(folder);
+
+        a.YearInName = DosPath.SplitYear(Path.GetFileName(folder.TrimEnd('\\', '/'))).Year;
+        if (a.ImportedConfig is null && a.SuggestedGame is null)
+        {
+            // GOG.com offline installers: setup_*.exe at the top of the folder; the biggest is the game itself.
+            a.GogInstaller = a.WindowsPrograms
+                .Where(p => !p.Contains('\\') && ExecutableScanner.IsGogInstaller(Path.Combine(folder, p)))
+                .OrderByDescending(p => SafeLength(Path.Combine(folder, p)))
+                .FirstOrDefault();
+            if (a.GogInstaller is not null)
+            {
+                a.NeedsInstall = true;
+            }
+        }
 
         if (a.ImportedConfig is null && a.SuggestedInstaller is not null && a.SuggestedInstaller.Role == ExecutableRole.Installer)
         {
@@ -318,6 +338,12 @@ public static class GameImporter
             game.Status = GameStatus.NeedsInstall;
             game.InstallerExecutable = installerExecutable;
             game.Executable = null;
+            if (a.GogInstaller is not null && (installerExecutable is null || installerExecutable == a.GogInstaller))
+            {
+                game.InstallerExecutable = a.GogInstaller;
+                game.WindowsInstaller = true;
+                game.CdFolder = null;
+            }
         }
         else
         {
@@ -459,6 +485,18 @@ public static class GameImporter
             {
                 a.FloppyImages.Add(f);
             }
+        }
+    }
+
+    private static long SafeLength(string file)
+    {
+        try
+        {
+            return new FileInfo(file).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
         }
     }
 

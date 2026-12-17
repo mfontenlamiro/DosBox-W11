@@ -241,4 +241,89 @@ public class DetectionTests
         Assert.False(ExecutableScanner.IsWindowsProgram(Path.Combine(dir, "WDOSX.EXE")));
         Assert.Equal(ImportOutcome.Ready, CollectionScanner.Predict(GameImporter.AnalyzeFolder(dir)));
     }
+
+    [Theory]
+    [InlineData("Duke Nukem 3D - Atomic Edition (January 29, 1996)", "Duke Nukem 3D - Atomic Edition", 1996)]
+    [InlineData("Theme Park (1994)", "Theme Park", 1994)]
+    [InlineData("MegaRace 1+2 (March 1994)", "MegaRace 1+2", 1994)]
+    [InlineData("Doom", "Doom", null)]
+    [InlineData("1942 (Arcade)", "1942 (Arcade)", null)]
+    public void SplitsReleaseDatesOffNames(string name, string expected, int? year)
+    {
+        Assert.Equal((expected, year), DosPath.SplitYear(name));
+    }
+
+    [Fact]
+    public void FolderTitlesLoseTheirReleaseDate()
+    {
+        Assert.Equal("Duke Nukem 3D Atomic Edition", DosPath.ToTitle("Duke Nukem 3D - Atomic Edition (January 29, 1996)"));
+        Assert.Equal("SimCity 2000 Special Edition", DosPath.ToTitle("SimCity 2000 Special Edition (February 28, 1995)"));
+    }
+
+    [Fact]
+    public void RecognisesGogInstallersAndTellsDosFromWindowsGames()
+    {
+        using var tmp = new TempDir();
+        var duke = Path.Combine(tmp.Path, "Duke Nukem 3D - Atomic Edition (January 29, 1996)");
+        var descent = Path.Combine(tmp.Path, "Descent 3 + Expansion (December 10, 2000)");
+        Directory.CreateDirectory(Path.Combine(duke, "duke_sms_tones"));
+        Directory.CreateDirectory(descent);
+        File.WriteAllBytes(Path.Combine(duke, "setup_duke3d.exe"), Exe("PE", 2));
+        File.WriteAllBytes(Path.Combine(duke, "setup_duke3d_dlc.exe"), Exe("PE", 2)[..0x100]); // smaller: a DLC
+        File.WriteAllBytes(Path.Combine(descent, "setup_descent_3.exe"), Exe("PE", 2));
+
+        var a = GameImporter.AnalyzeFolder(duke);
+        Assert.Equal("setup_duke3d.exe", a.GogInstaller);
+        Assert.Equal(1996, a.YearInName);
+        Assert.Equal("Duke Nukem 3D Atomic Edition", a.SuggestedTitle);
+        Assert.Equal(ImportOutcome.NeedsInstall, CollectionScanner.Predict(a));
+
+        var game = CollectionScanner.CreateAutomatically(a, Core.Metadata.IdentifyResult.None, Path.Combine(tmp.Path, "Games"), new HashSet<string>())!;
+        Assert.Equal(GameStatus.NeedsInstall, game.Status);
+        Assert.True(game.WindowsInstaller);
+        Assert.Equal("setup_duke3d.exe", game.InstallerExecutable);
+        Assert.Equal(duke, game.InstallSourceFolder);
+        Assert.Null(game.CdFolder);
+
+        var d = GameImporter.AnalyzeFolder(descent);
+        Assert.Equal(ImportOutcome.WindowsOnly, CollectionScanner.Predict(d));
+        Assert.Null(CollectionScanner.CreateAutomatically(d, Core.Metadata.IdentifyResult.None, Path.Combine(tmp.Path, "Games"), new HashSet<string>()));
+    }
+
+    [Fact]
+    public void UpgradesGogInstallersAddedByEarlierVersions()
+    {
+        using var tmp = new TempDir();
+        var duke = Path.Combine(tmp.Path, "Duke Nukem 3D - Atomic Edition (January 29, 1996)");
+        var descent = Path.Combine(tmp.Path, "Descent 3 + Expansion (December 10, 2000)");
+        Directory.CreateDirectory(duke);
+        Directory.CreateDirectory(descent);
+        File.WriteAllBytes(Path.Combine(duke, "setup_duke3d.exe"), Exe("PE", 2));
+        File.WriteAllBytes(Path.Combine(descent, "setup_descent_3.exe"), Exe("PE", 2));
+
+        Game Old(string folder, string setup, string title) => new()
+        {
+            Title = title,
+            Status = GameStatus.NeedsInstall,
+            InstallSourceFolder = folder,
+            InstallerExecutable = setup,
+            CdFolder = folder,
+            IsWindowsGame = true,
+            AutoInstallFailed = true,
+        };
+
+        var g = Old(duke, "setup_duke3d.exe", "Duke Nukem 3D Atomic Edition (January 29, 1996)");
+        Assert.True(CollectionScanner.UpgradeGogInstaller(g));
+        Assert.True(g.WindowsInstaller);
+        Assert.False(g.IsWindowsGame);
+        Assert.False(g.AutoInstallFailed);
+        Assert.Null(g.CdFolder);
+        Assert.Equal("Duke Nukem 3D Atomic Edition", g.Title);
+        Assert.Equal(1996, g.Year);
+        Assert.False(CollectionScanner.UpgradeGogInstaller(g)); // only once
+
+        var w = Old(descent, "setup_descent_3.exe", "Descent 3 + Expansion (December 10, 2000)");
+        Assert.True(CollectionScanner.UpgradeGogInstaller(w));
+        Assert.True(w.IsWindowsGame);
+    }
 }

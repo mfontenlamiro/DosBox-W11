@@ -33,7 +33,7 @@ public static class GameIdentifier
             a.SuggestedTitle,
             ProgramName(a.SuggestedGame?.RelativePath),
         };
-        return db.Identify(files, hints);
+        return db.Identify(files, WithoutDates(hints));
     }
 
     /// <summary>Identifies a game already in the library.</summary>
@@ -60,7 +60,7 @@ public static class GameIdentifier
             string.IsNullOrEmpty(game.GameFolder) ? null : Path.GetFileName(game.GameFolder.TrimEnd('\\', '/')),
             ProgramName(game.Executable),
         };
-        return db.Identify(files, hints);
+        return db.Identify(files, WithoutDates(hints));
     }
 
     /// <summary>Copies the database information into the game.</summary>
@@ -107,6 +107,21 @@ public static class GameIdentifier
                 yield return new HostFile(f.RelativePath, f.Size, null);
             }
         }
+    }
+
+    /// <summary>Adds each name without a trailing release date ("Doom (December 10, 1993)" → "Doom").</summary>
+    private static List<string?> WithoutDates(List<string?> hints)
+    {
+        var result = new List<string?>(hints);
+        foreach (var h in hints)
+        {
+            if (h is not null && Util.DosPath.SplitYear(h) is { Year: not null } split)
+            {
+                result.Add(split.Name);
+            }
+        }
+
+        return result;
     }
 
     private static string SourceName(string path, SourceKind kind) =>

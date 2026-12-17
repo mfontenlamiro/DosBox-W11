@@ -128,9 +128,13 @@ public sealed class GameViewModel : ObservableObject
 
     public string InstallHintText => IsWindowsGame
         ? "Its installer is a Windows program. DOSBox runs DOS games only, so this game can't be installed or played here. You can remove it from the library."
+        : ManualInstallNeeded && Model.WindowsInstaller
+        ? $"{Model.AutoInstallNote} Click INSTALL to run the GOG installer again; its progress window shows what happens."
         : ManualInstallNeeded
         ? $"{Model.AutoInstallNote} Click INSTALL to run the installer yourself: install to drive C: and accept the suggested folder, then exit the installer. DOSBox W11 then finds the game."
-        : "Click INSTALL to run the original installer in its own window: install to drive C: and exit the installer when it is done. Or let DOSBox W11 try to install it by itself."; 
+        : Model.WindowsInstaller
+        ? "This game comes with its GOG.com installer. Click INSTALL: it runs on Windows without asking anything, then the game is played with GOG's own DOSBox settings."
+        : "Click INSTALL to run the original installer in its own window: install to drive C: and exit the installer when it is done. Or let DOSBox W11 try to install it by itself.";
 
     public bool Favorite
     {

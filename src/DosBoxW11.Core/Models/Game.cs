@@ -103,6 +103,12 @@ public sealed class Game
     /// <summary>The installer is a Windows program: this is a Windows game that DOSBox cannot run.</summary>
     public bool IsWindowsGame { get; set; }
 
+    /// <summary>
+    /// The installer is a Windows program (a GOG.com offline installer) that installs a DOS game: it is run
+    /// on Windows, not in DOSBox, and the installed game's own DOSBox settings are imported afterwards.
+    /// </summary>
+    public bool WindowsInstaller { get; set; }
+
     /// <summary>Cover art (portrait). Absolute path, or null to use the generated placeholder.</summary>
     public string? CoverImage { get; set; }
 

@@ -196,8 +196,53 @@ public static class CollectionScanner
         }
     }
 
+    /// <summary>
+    /// GOG.com sells DOS and Windows games with the same kind of installer. One holds a DOS game when the
+    /// game came out before 1998, or when the DOS game database knows it from about the same year.
+    /// An unknown year is given the benefit of the doubt.
+    /// </summary>
+    public static bool GogInstallerHoldsDosGame(int? year, GameMatch? match) =>
+        GogInstallerHoldsDosGame(year, match is not null, match?.Year);
+
+    public static bool GogInstallerHoldsDosGame(int? year, bool inDosDatabase, int? databaseYear)
+    {
+        year ??= databaseYear;
+        if (year is null or <= 1997)
+        {
+            return true;
+        }
+
+        return inDosDatabase && databaseYear is { } dbYear && Math.Abs(dbYear - year.Value) <= 1;
+    }
+
+    /// <summary>
+    /// Upgrades a library entry added before GOG.com installers were recognised: its setup_*.exe was taken
+    /// for a DOS installer. Returns true when the entry changed.
+    /// </summary>
+    public static bool UpgradeGogInstaller(Game g)
+    {
+        if (g.Status != GameStatus.NeedsInstall || g.WindowsInstaller || string.IsNullOrEmpty(g.InstallSourceFolder)
+            || g.InstallerExecutable is null || !Path.GetFileName(g.InstallerExecutable).StartsWith("setup_", StringComparison.OrdinalIgnoreCase)
+            || !ExecutableScanner.IsGogInstaller(Path.Combine(g.InstallSourceFolder, g.InstallerExecutable)))
+        {
+            return false;
+        }
+
+        var (_, year) = DosPath.SplitYear(Path.GetFileName(g.InstallSourceFolder.TrimEnd('\\', '/')));
+        var (title, titleYear) = DosPath.SplitYear(g.Title);
+        g.Title = title;
+        year ??= titleYear;
+        g.WindowsInstaller = true;
+        g.CdFolder = null;
+        g.AutoInstallFailed = false;
+        g.AutoInstallNote = null;
+        g.IsWindowsGame = !GogInstallerHoldsDosGame(year, g.DatabaseName is not null, g.DatabaseName is null ? null : g.Year);
+        g.Year ??= year;
+        return true;
+    }
+
     /// <summary>What adding a game automatically will give, before anything is added.</summary>
-    public static ImportOutcome Predict(ImportAnalysis a)
+    public static ImportOutcome Predict(ImportAnalysis a, IdentifyResult? identity = null)
     {
         var install = a.NeedsInstall || (a.SuggestedGame is null && a.ImportedConfig is null);
         if (!install)
@@ -208,6 +253,11 @@ public static class CollectionScanner
         if (a.SuggestedInstaller is not null)
         {
             return ImportOutcome.NeedsInstall;
+        }
+
+        if (a.GogInstaller is not null)
+        {
+            return GogInstallerHoldsDosGame(a.YearInName, identity?.Confident) ? ImportOutcome.NeedsInstall : ImportOutcome.WindowsOnly;
         }
 
         return a.WindowsPrograms.Count > 0 ? ImportOutcome.WindowsOnly : ImportOutcome.NoProgram;
@@ -231,7 +281,8 @@ public static class CollectionScanner
         }
 
         var install = a.NeedsInstall || (exe is null && a.ImportedConfig is null);
-        if (install && a.SuggestedInstaller is null)
+        if (install && a.SuggestedInstaller is null
+            && (a.GogInstaller is null || !GogInstallerHoldsDosGame(a.YearInName, match)))
         {
             return null;
         }

@@ -121,6 +121,15 @@ public static class ExecutableScanner
         }
     }
 
+    /// <summary>
+    /// True for a GOG.com offline installer (setup_*.exe): a Windows program that holds a DOS game with
+    /// its own DOSBox setup. It is run on Windows, not in DOSBox.
+    /// </summary>
+    public static bool IsGogInstaller(string path) =>
+        Path.GetFileName(path).StartsWith("setup_", StringComparison.OrdinalIgnoreCase)
+        && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        && IsWindowsProgram(path);
+
     private static void Collect(string root, string dir, int depth, int maxDepth, List<MediaFile> files, ICollection<string>? windowsPrograms)
     {
         IEnumerable<string> entries;

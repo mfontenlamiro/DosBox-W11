@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace DosBoxW11.Core.Util;
 
@@ -6,6 +7,23 @@ namespace DosBoxW11.Core.Util;
 public static class DosPath
 {
     private const string AllowedSpecial = "!#$%&'()-@^_`{}~";
+
+    /// <summary>A release date at the end of a name: "(1996)", "(March 1994)", "(January 29, 1996)".</summary>
+    private static readonly Regex TrailingDate = new(
+        @"\s*[\(\[]\s*(?:[A-Za-z]+\.?\s+)?(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?((?:19|20)\d{2})\s*[\)\]]\s*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>Splits a release date off the end of a name ("Doom (December 10, 1993)" → "Doom", 1993).</summary>
+    public static (string Name, int? Year) SplitYear(string name)
+    {
+        var m = TrailingDate.Match(name);
+        if (!m.Success || m.Index == 0)
+        {
+            return (name, null);
+        }
+
+        return (name[..m.Index].TrimEnd(), int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+    }
 
     /// <summary>True if <paramref name="name"/> is a valid DOS 8.3 name that DOS programs can address directly.</summary>
     public static bool IsValid83(string name)
@@ -69,10 +87,12 @@ public static class DosPath
     public static string ToTitle(string name)
     {
         var raw = Path.GetFileNameWithoutExtension(name);
-        if (string.IsNullOrWhiteSpace(raw))
+        if (string.IsNullOrWhiteSpace(raw) || SplitYear(name).Year is not null)
         {
             raw = name;
         }
+
+        raw = SplitYear(raw).Name;
 
         var sb = new StringBuilder(raw.Length);
         foreach (var c in raw)

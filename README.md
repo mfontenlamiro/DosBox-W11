@@ -43,8 +43,13 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   this does not work for every game.
 - Games that still need installing carry an orange **NEEDS INSTALL** badge (wrench icon); games
   whose automatic install failed are marked **MANUAL INSTALL**, and their page says why.
+- **GOG.com offline installers** (`setup_*.exe`) are Windows programs that hold a DOS game with its own
+  DOSBox setup. They run on Windows, silently, into the games folder (Windows may ask for permission),
+  and the installed game is then played with GOG's own DOSBox settings. GOG installers for games
+  released after 1997 that are not in the DOS game database are treated as Windows games.
 - Windows games (whose programs are Windows executables) are recognised and marked **WINDOWS GAME**:
-  DOSBox runs DOS games only. The home page shows how many are
+  DOSBox runs DOS games only.
+- Release dates in folder names ("Doom (December 10, 1993)") are removed from titles and used as the year. The home page shows how many are
   left, with buttons to list them or install them automatically.
 - DOSBox exits when the game exits, so you go straight from the library to the game and back.
 
