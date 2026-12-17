@@ -63,11 +63,12 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 
 ## Getting it
 
-### Download a build
+### Build on GitHub (optional)
 
-Every push builds the app on GitHub Actions. Open the **Actions** tab, pick the latest *Build* run and
-download the `DOSBoxW11-win-x64` artifact. It contains `DOSBoxW11.exe` (self-contained, no .NET
-install needed) with DOSBox Staging bundled in `engine\staging`. Tagging a commit `v*` publishes a release.
+Nothing is built on GitHub automatically. To build there, open the **Actions** tab, choose **Build**,
+then **Run workflow**. When it finishes, download the `DOSBoxW11-win-x64` artifact from the run. It
+contains `DOSBoxW11.exe` (self-contained, no .NET install needed) with DOSBox Staging bundled in
+`engine\staging`. Running the workflow on a `v*` tag also publishes a release.
 
 ### Build it yourself (Windows)
 
@@ -89,7 +90,7 @@ plus `publish\DOSBoxW11.zip`. Copy the `DOSBoxW11` folder anywhere you like and 
 
 `build.cmd` runs the tests, publishes a self-contained single-file exe (no .NET needed to *run* it),
 downloads DOSBox Staging next to it and zips the result. It is the same command the GitHub Actions
-build runs. Options are passed through to `scripts\build.ps1`: `build.cmd -NoEngine` skips the engine
+build runs when you start it. Options are passed through to `scripts\build.ps1`: `build.cmd -NoEngine` skips the engine
 download, and `build.cmd -FrameworkDependent` makes a smaller exe that needs the .NET 8 desktop runtime.
 
 For development:
