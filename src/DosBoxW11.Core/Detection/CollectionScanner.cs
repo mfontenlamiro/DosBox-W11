@@ -196,6 +196,18 @@ public static class CollectionScanner
         }
     }
 
+    /// <summary>What adding a game automatically will give, before anything is added.</summary>
+    public static ImportOutcome Predict(ImportAnalysis a)
+    {
+        var install = a.NeedsInstall || (a.SuggestedGame is null && a.ImportedConfig is null);
+        if (!install)
+        {
+            return ImportOutcome.Ready;
+        }
+
+        return a.SuggestedInstaller is null ? ImportOutcome.NoProgram : ImportOutcome.NeedsInstall;
+    }
+
     /// <summary>
     /// Builds a library entry without asking anything: the identified title, the best program, and
     /// "needs installing" when only an installer was found. Returns null when nothing playable was found.
@@ -246,4 +258,17 @@ public static class CollectionScanner
 
         return game;
     }
+}
+
+/// <summary>What happens to a game found in a folder of games.</summary>
+public enum ImportOutcome
+{
+    /// <summary>A program that starts the game was found: it is ready to play.</summary>
+    Ready,
+
+    /// <summary>Only an installer was found: the game has to be installed first.</summary>
+    NeedsInstall,
+
+    /// <summary>No game program and no installer: it cannot be added.</summary>
+    NoProgram,
 }

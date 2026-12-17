@@ -45,6 +45,9 @@ public sealed class ImportAnalysis
 
     public string? CoverImage { get; set; }
 
+    /// <summary>Programs and disk images inside a ZIP archive (with their CRC), for identification before extracting.</summary>
+    public List<Metadata.HostFile> ArchiveFiles { get; } = new();
+
     public InstallMediaKind InstallMedia { get; set; } = InstallMediaKind.CdRom;
 }
 
@@ -135,6 +138,62 @@ public static class GameImporter
             var installerOnly = a.SuggestedGame is null || HasInstallArchives(folder);
             a.NeedsInstall = installerOnly;
             a.InstallMedia = LooksLikeFloppySet(folder) ? InstallMediaKind.Floppy : InstallMediaKind.CdRom;
+        }
+
+        return a;
+    }
+
+    /// <summary>
+    /// Predicts what a ZIP archive holds from its file list, without extracting it. Used to preview a
+    /// folder of games; the archive is extracted and analysed properly when the game is added.
+    /// </summary>
+    public static ImportAnalysis AnalyzeArchive(string zipPath)
+    {
+        var a = new ImportAnalysis
+        {
+            SourcePath = zipPath,
+            Kind = SourceKind.Archive,
+            SuggestedTitle = DosPath.ToTitle(Path.GetFileNameWithoutExtension(zipPath)),
+        };
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        var entries = archive.Entries.Where(e => !e.FullName.EndsWith('/') && !e.FullName.EndsWith('\\')).ToList();
+        var prefix = CommonTopFolder(entries.Select(e => e.FullName));
+        var files = new List<MediaFile>();
+        var installArchives = false;
+        var diskFolders = false;
+        foreach (var e in entries)
+        {
+            var name = e.FullName.Replace('\\', '/');
+            if (prefix is not null)
+            {
+                name = name[prefix.Length..];
+            }
+
+            var rel = name.Replace('/', '\\');
+            var depth = name.Count(c => c == '/');
+            if (depth <= 4 && ExecutableScanner.IsExecutable(name))
+            {
+                files.Add(new MediaFile(rel, e.Length));
+            }
+
+            if (depth <= 3 && (ExecutableScanner.IsExecutable(name) || DiscImageReader.IsFloppyImage(name)))
+            {
+                a.ArchiveFiles.Add(new Metadata.HostFile(rel, e.Length, null, e.Crc32));
+            }
+
+            installArchives |= InstallArchiveExtensions.Contains(Path.GetExtension(name).ToLowerInvariant());
+            diskFolders |= depth >= 1 && name.StartsWith("disk", StringComparison.OrdinalIgnoreCase);
+        }
+
+        a.Candidates = ExecutableScanner.Rank(files, Path.GetFileNameWithoutExtension(zipPath));
+        a.SuggestedGame = ExecutableScanner.BestGame(a.Candidates);
+        a.SuggestedSetup = ExecutableScanner.BestSetup(a.Candidates);
+        a.SuggestedInstaller = ExecutableScanner.BestInstaller(a.Candidates);
+        if (a.SuggestedInstaller is { Role: ExecutableRole.Installer })
+        {
+            a.NeedsInstall = a.SuggestedGame is null || installArchives;
+            a.InstallMedia = diskFolders ? InstallMediaKind.Floppy : InstallMediaKind.CdRom;
         }
 
         return a;

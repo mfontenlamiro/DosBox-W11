@@ -19,7 +19,9 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 
 **Adding games** (Add folder of games, Add folder, Add game, or drag and drop onto the window)
 - Folders of games: choose a folder such as `D:\Games` and every game in it is found and added
-  at once (game folders, category sub-folders, ZIPs, CD images and floppy sets). A spinning indicator
+  at once (game folders, category sub-folders, ZIPs, CD images and floppy sets). Before anything is
+  added, a list shows every game found, its recognised name and what will happen to it: **Ready to
+  play**, **Needs installing** or **Can't be added**. Untick games you don't want. A spinning indicator
   at the top of the window shows what the launcher is doing, with a button to stop.
 - Game folders: the launcher finds the main program, the sound setup program and the installer
   automatically. It ranks candidates and recognises launcher `.bat` files, so you can override its choice.
@@ -34,6 +36,14 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - Games that need installing get a guided install: the CD or floppy is mounted, the installer starts,
   and you install to `C:`. Afterwards the launcher finds the installed game and asks you to confirm
   the program to run. The CD image stays mounted for games that need it to play.
+- **Automatic install (experimental):** the launcher can install games by itself, one at a time, in
+  the background. Each installer runs in a minimised DOSBox Staging window that presses Enter (with
+  the `AUTOTYPE` command) to accept the suggested choices; a watchdog closes installers that stop
+  making progress. Afterwards the installed game is detected. DOS installers are interactive, so
+  this does not work for every game.
+- Games that still need installing carry an orange **NEEDS INSTALL** badge (wrench icon); games
+  whose automatic install failed are marked **MANUAL INSTALL**. The home page shows how many are
+  left, with buttons to list them or install them automatically.
 - DOSBox exits when the game exits, so you go straight from the library to the game and back.
 
 **Multi-monitor control** (built for multi-monitor setups)

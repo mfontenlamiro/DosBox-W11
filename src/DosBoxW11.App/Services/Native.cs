@@ -13,6 +13,8 @@ public static class Native
     public const uint SWP_NOACTIVATE = 0x0010;
     public const int SW_RESTORE = 9;
 
+    public const int SW_SHOWMINNOACTIVE = 7;
+
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
     {

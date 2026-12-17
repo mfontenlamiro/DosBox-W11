@@ -94,6 +94,9 @@ public sealed class Game
 
     public GameStatus Status { get; set; } = GameStatus.Ready;
 
+    /// <summary>An automatic (unattended) install was tried and did not finish: the user has to install it.</summary>
+    public bool AutoInstallFailed { get; set; }
+
     /// <summary>Cover art (portrait). Absolute path, or null to use the generated placeholder.</summary>
     public string? CoverImage { get; set; }
 

@@ -43,7 +43,7 @@ public static class UiOptions
         new ValueOption(EngineKind.Classic, "DOSBox 0.74 (original)"),
     };
 
-    public static IReadOnlyList<string> Filters { get; } = new[] { "All games", "Installed", "Not installed", "Favorites", "Recently played" };
+    public static IReadOnlyList<string> Filters { get; } = new[] { "All games", "Installed", "Need installing", "Favorites", "Recently played" };
 
     public static IReadOnlyList<string> Sorts { get; } = new[] { "Name", "Recently played", "Most played", "Recently added" };
 }

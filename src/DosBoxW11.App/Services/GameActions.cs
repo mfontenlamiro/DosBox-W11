@@ -63,27 +63,41 @@ public static class GameActions
         }
 
         var already = entries.Count - fresh.Count;
-        if (!await Prompts.ConfirmAsync(
-                fresh.Count == 1 ? "Add 1 game?" : $"Add {fresh.Count} games?",
-                $"Found {fresh.Count} new game(s) in '{folder}'" + (already > 0 ? $" ({already} already in your library)" : string.Empty) + ".\n\n"
-                + "Each game is recognised and added automatically. Games that are ready to play stay where they are; nothing is copied or moved. "
-                + "Games that still need installing are added as 'Not installed' and are installed only when you click INSTALL on their page.\n\n"
-                + $"Installs and ZIP archives go to: {State.GamesFolder}\n(change this in Settings → Library → Games folder)\n\n"
-                + "You can keep using the launcher while this runs.",
-                fresh.Count == 1 ? "Add game" : $"Add {fresh.Count} games"))
+
+        // Check every game first, so the user sees what will happen to each one before anything is added.
+        var items = new List<ImportReviewItem>();
+        using (var check = Activity.Begin("Loading the DOS game database…", canCancel: true))
+        {
+            var db = await State.Info.GetDatabaseAsync();
+            for (var i = 0; i < fresh.Count; i++)
+            {
+                if (check.Token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                var entry = fresh[i];
+                check.Report($"Checking games {i + 1} of {fresh.Count}: {entry.Name}");
+                items.Add(await Task.Run(() => Review(entry, folder, db)));
+            }
+        }
+
+        var review = new ImportReviewWindow(folder, items, already, State.GamesFolder, AutoInstaller.IsSupported) { Owner = owner };
+        if (review.ShowDialog() != true)
         {
             return;
         }
 
+        var chosen = review.Selected;
+        var autoInstall = review.AutoInstall;
         var added = new List<GameViewModel>();
         var skipped = new List<string>();
-        var needInstall = 0;
         var cancelled = false;
-        using (var activity = Activity.Begin("Loading the DOS game database…", canCancel: true))
+        using (var activity = Activity.Begin("Adding games…", canCancel: true))
         {
             var db = await State.Info.GetDatabaseAsync();
             var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; i < fresh.Count; i++)
+            for (var i = 0; i < chosen.Count; i++)
             {
                 if (activity.Token.IsCancellationRequested)
                 {
@@ -91,14 +105,17 @@ public static class GameActions
                     break;
                 }
 
-                var entry = fresh[i];
-                activity.Report($"Adding games {i + 1} of {fresh.Count}: {entry.Name}");
+                var item = chosen[i];
+                var entry = item.Entry;
+                activity.Report($"Adding games {i + 1} of {chosen.Count}: {item.Title}");
                 string? extracted = null;
                 try
                 {
-                    ImportAnalysis analysis;
+                    var analysis = item.Analysis;
+                    var identity = item.Identity;
                     if (entry.Kind == SourceKind.Archive)
                     {
+                        // Extract, then analyse the real files.
                         Directory.CreateDirectory(State.GamesFolder);
                         var title = DosPath.ToTitle(Path.GetFileNameWithoutExtension(entry.Path));
                         extracted = DosPath.UniqueFolder(State.GamesFolder, DosPath.SafeFolderName(title));
@@ -106,24 +123,19 @@ public static class GameActions
                         await GameImporter.ExtractArchiveAsync(entry.Path, target, null, activity.Token);
                         analysis = await Task.Run(() => GameImporter.AnalyzeFolder(target));
                         analysis.SuggestedTitle = title;
-                    }
-                    else
-                    {
-                        analysis = await Task.Run(() => GameImporter.Analyze(entry.Path));
+                        var folderIdentity = db is null ? IdentifyResult.None : await Task.Run(() => GameIdentifier.Identify(db, analysis));
+                        if (folderIdentity.Confident is not null || identity.Confident is null)
+                        {
+                            identity = folderIdentity;
+                        }
                     }
 
-                    var identity = db is null ? IdentifyResult.None : await Task.Run(() => GameIdentifier.Identify(db, analysis));
-                    var game = CollectionScanner.CreateAutomatically(analysis, identity, State.GamesFolder, reserved);
+                    var game = analysis is null ? null : CollectionScanner.CreateAutomatically(analysis, identity, State.GamesFolder, reserved);
                     if (game is null)
                     {
-                        skipped.Add(entry.Name);
+                        skipped.Add(item.Title);
                         TryDeleteFolder(extracted);
                         continue;
-                    }
-
-                    if (game.Status == GameStatus.NeedsInstall)
-                    {
-                        needInstall++;
                     }
 
                     added.Add(State.AddGame(game));
@@ -137,7 +149,7 @@ public static class GameActions
                 catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException)
                 {
                     TryDeleteFolder(extracted);
-                    skipped.Add($"{entry.Name} ({ex.Message})");
+                    skipped.Add($"{item.Title} ({ex.Message})");
                 }
             }
         }
@@ -147,27 +159,45 @@ public static class GameActions
             MainWindow.Instance?.ShowLibrary();
         }
 
-        var message = (added.Count == 1 ? "Added 1 game" : $"Added {added.Count} games") + (cancelled ? " before you stopped the import." : ".");
-        if (needInstall > 0)
+        var toInstall = added.Where(g => g.NeedsInstall).ToList();
+        var message = (added.Count == 1 ? "Added 1 game" : $"Added {added.Count} games") + (cancelled ? " before you stopped." : ".");
+        if (toInstall.Count > 0)
         {
-            message += $"\n\n{needInstall} of them need installing: open the game and click INSTALL.";
+            message += autoInstall
+                ? $"\n\n{toInstall.Count} game(s) are now being installed automatically, one at a time. Follow the progress at the top right. Any game that can't be installed this way is marked MANUAL INSTALL."
+                : $"\n\n{toInstall.Count} game(s) still need installing. They are marked with an orange NEEDS INSTALL badge: open one and click INSTALL.";
         }
 
         if (skipped.Count > 0)
         {
-            message += $"\n\nNot added (no DOS program or installer found):\n• " + string.Join("\n• ", skipped.Take(15)) + (skipped.Count > 15 ? $"\n…and {skipped.Count - 15} more" : string.Empty);
+            message += "\n\nNot added (no DOS program or installer found):\n• " + string.Join("\n• ", skipped.Take(15)) + (skipped.Count > 15 ? $"\n…and {skipped.Count - 15} more" : string.Empty);
         }
 
-        var unrecognised = added.Count(g => g.Model.DatabaseName is null);
-        if (unrecognised > 0)
-        {
-            message += $"\n\n{unrecognised} game(s) were not recognised and keep their folder name. Use More → Identify game on their page to fix the name.";
-        }
-
-        await Prompts.InfoAsync("Folder added", message);
+        await Prompts.InfoAsync("Games added", message);
         if (State.Settings.DownloadGameInfo)
         {
             _ = DownloadInfoForAsync(added);
+        }
+
+        if (autoInstall && toInstall.Count > 0)
+        {
+            _ = AutoInstaller.InstallAsync(toInstall);
+        }
+    }
+
+    /// <summary>Analyses and identifies one game found in a folder of games, without changing anything.</summary>
+    private static ImportReviewItem Review(CollectionEntry entry, string root, DosGameDatabase? db)
+    {
+        try
+        {
+            var analysis = entry.Kind == SourceKind.Archive ? GameImporter.AnalyzeArchive(entry.Path) : GameImporter.Analyze(entry.Path);
+            var identity = db is null ? IdentifyResult.None : GameIdentifier.Identify(db, analysis);
+            return new ImportReviewItem(entry, root, analysis, identity, CollectionScanner.Predict(analysis));
+        }
+        catch (Exception ex)
+        {
+            // A damaged archive or image must not stop the whole folder from being checked.
+            return new ImportReviewItem(entry, root, null, IdentifyResult.None, ImportOutcome.NoProgram, ex.Message);
         }
     }
 
@@ -529,6 +559,13 @@ public static class GameActions
     {
         if (State.Launcher.IsBusy)
         {
+            if (State.Launcher.RunningUnattended)
+            {
+                await Prompts.InfoAsync("An automatic install is running",
+                    $"{State.Launcher.Running?.Title} is being installed in the background. Wait for it to finish, or stop the automatic installs with the X next to the progress circle at the top right.");
+                return;
+            }
+
             State.Launcher.Focus();
             return;
         }
@@ -645,9 +682,17 @@ public static class GameActions
             return;
         }
 
-        game.Model.Executable = picker.SelectedExecutable;
-        game.Model.SetupExecutable = picker.SelectedSetup;
+        MarkInstalled(game, picker.SelectedExecutable, picker.SelectedSetup);
+        MainWindow.Instance?.ShowToast($"{game.Title} is installed and ready to play.");
+    }
+
+    /// <summary>Records a finished installation: the game's program, and its CD for games that need it to play.</summary>
+    public static void MarkInstalled(GameViewModel game, string executable, string? setup)
+    {
+        game.Model.Executable = executable;
+        game.Model.SetupExecutable = setup;
         game.Model.Status = GameStatus.Ready;
+        game.Model.AutoInstallFailed = false;
         if (game.Model.InstallMedia == InstallMediaKind.CdRom && game.Model.InstallImages.Count > 0 && game.Model.CdImages.Count == 0)
         {
             game.Model.CdImages.AddRange(game.Model.InstallImages);
@@ -655,7 +700,6 @@ public static class GameActions
 
         State.SaveLibrary();
         game.Refresh();
-        MainWindow.Instance?.ShowToast($"{game.Title} is installed and ready to play.");
     }
 
     // ---- Managing -----------------------------------------------------------------------------

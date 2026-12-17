@@ -144,6 +144,14 @@ public partial class GameDetailsView : UserControl
         await GameActions.PlayAsync(Owner, _game);
     }
 
+    private async void OnAutoInstall(object sender, RoutedEventArgs e)
+    {
+        if (_game is not null)
+        {
+            await AutoInstaller.InstallAsync(new[] { _game });
+        }
+    }
+
     private async void OnSetup(object sender, RoutedEventArgs e)
     {
         if (_game is not null)

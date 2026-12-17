@@ -7,7 +7,7 @@ using DosBoxW11.Core.Engine;
 namespace DosBoxW11.App.Services;
 
 /// <summary>Result of a finished game session.</summary>
-public sealed record SessionResult(GameViewModel Game, LaunchMode Mode, TimeSpan Duration, int ExitCode);
+public sealed record SessionResult(GameViewModel Game, LaunchMode Mode, TimeSpan Duration, int ExitCode, bool Unattended = false);
 
 /// <summary>Starts games through the DOSBox engine, keeps them on the game monitor and records play time.</summary>
 public sealed class GameLauncher
@@ -32,8 +32,14 @@ public sealed class GameLauncher
 
     public bool IsBusy => Running is not null;
 
-    /// <summary>Starts the game and returns when the engine process exits.</summary>
-    public async Task<SessionResult> RunAsync(GameViewModel game, LaunchMode mode)
+    /// <summary>The running session is an unattended install in the background.</summary>
+    public bool RunningUnattended { get; private set; }
+
+    /// <summary>
+    /// Starts the game and returns when the engine process exits. <paramref name="unattended"/> runs an
+    /// installer in a minimised window that presses Enter by itself; cancelling closes the engine.
+    /// </summary>
+    public async Task<SessionResult> RunAsync(GameViewModel game, LaunchMode mode, bool unattended = false, CancellationToken cancellationToken = default)
     {
         if (IsBusy)
         {
@@ -57,7 +63,7 @@ public sealed class GameLauncher
         }
 
         Directory.CreateDirectory(_state.Paths.CapturesFor(game.Id));
-        var plan = LaunchPlanBuilder.Build(game.Model, _state.Settings, _state.Paths, engine.Path, engine.Kind, mode);
+        var plan = LaunchPlanBuilder.Build(game.Model, _state.Settings, _state.Paths, engine.Path, engine.Kind, mode, unattended);
         Directory.CreateDirectory(Path.GetDirectoryName(plan.ConfigPath)!);
         await File.WriteAllTextAsync(plan.ConfigPath, plan.ConfigText);
         Log($"Launching '{game.Title}' ({mode}) with {engine.DisplayName}: {engine.Path} {string.Join(' ', plan.Arguments)}");
@@ -80,12 +86,17 @@ public sealed class GameLauncher
         _process = process;
         Running = game;
         RunningMode = mode;
+        RunningUnattended = unattended;
         game.IsRunning = true;
         game.SessionTime = TimeSpan.Zero;
 
         var started = DateTime.UtcNow;
         var target = MonitorService.GetTarget(_state.Settings.GameDisplayIndex);
-        if (target is not null && (_state.Settings.KeepGameOnGameMonitor || _state.Settings.ConfineCursorToGameMonitor))
+        if (unattended)
+        {
+            _ = MinimizeWhenShownAsync(process);
+        }
+        else if (target is not null && (_state.Settings.KeepGameOnGameMonitor || _state.Settings.ConfineCursorToGameMonitor))
         {
             _guard = new GameWindowGuard(process, target, _state.Settings.KeepGameOnGameMonitor, _state.Settings.ConfineCursorToGameMonitor);
         }
@@ -103,7 +114,10 @@ public sealed class GameLauncher
 
         Started?.Invoke(this, game);
 
-        await process.WaitForExitAsync();
+        using (cancellationToken.Register(Stop))
+        {
+            await process.WaitForExitAsync(CancellationToken.None);
+        }
 
         _clock.Stop();
         _guard?.Dispose();
@@ -113,6 +127,7 @@ public sealed class GameLauncher
         process.Dispose();
         _process = null;
         Running = null;
+        RunningUnattended = false;
         game.IsRunning = false;
 
         if (mode == LaunchMode.Play)
@@ -124,7 +139,7 @@ public sealed class GameLauncher
 
         Log($"'{game.Title}' closed after {duration:hh\\:mm\\:ss} (exit code {exitCode}).");
         game.Refresh();
-        var result = new SessionResult(game, mode, duration, exitCode);
+        var result = new SessionResult(game, mode, duration, exitCode, unattended);
         Finished?.Invoke(this, result);
         return result;
     }
@@ -141,6 +156,37 @@ public sealed class GameLauncher
         }
         catch (InvalidOperationException)
         {
+        }
+    }
+
+    /// <summary>Minimises an unattended installer's window as soon as it appears, without taking focus.</summary>
+    private static async Task MinimizeWhenShownAsync(Process process)
+    {
+        for (var i = 0; i < 40; i++)
+        {
+            await Task.Delay(250);
+            try
+            {
+                if (process.HasExited)
+                {
+                    return;
+                }
+
+                var windows = GameWindowGuard.FindProcessWindows((uint)process.Id).ToList();
+                if (windows.Count > 0)
+                {
+                    foreach (var hwnd in windows)
+                    {
+                        Native.ShowWindow(hwnd, Native.SW_SHOWMINNOACTIVE);
+                    }
+
+                    return;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
         }
     }
 

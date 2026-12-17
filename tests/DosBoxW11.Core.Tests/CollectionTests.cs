@@ -127,4 +127,32 @@ public class CollectionTests
         var b = CollectionScanner.CreateAutomatically(disk, IdentifyResult.None, gamesFolder, reserved)!;
         Assert.NotEqual(a.GameFolder, b.GameFolder);
     }
+
+    [Fact]
+    public void PredictsWhatHappensToEachGameBeforeAdding()
+    {
+        using var tmp = BuildCollection();
+        tmp.File(@"PC Games\Setup Only\INSTALL.EXE", 1000);
+        tmp.File(@"PC Games\Setup Only\GAME.CAB", 90_000);
+        var zip = Path.Combine(tmp.Path, "PC Games", "Ultima.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            foreach (var name in new[] { "ULTIMA/INSTALL.EXE", "ULTIMA/DATA.LZH" })
+            {
+                using var w = new StreamWriter(archive.CreateEntry(name).Open());
+                w.Write("x");
+            }
+        }
+
+        var root = Path.Combine(tmp.Path, "PC Games");
+        ImportOutcome Outcome(string path) => CollectionScanner.Predict(
+            path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? GameImporter.AnalyzeArchive(path) : GameImporter.Analyze(path));
+
+        Assert.Equal(ImportOutcome.Ready, Outcome(Path.Combine(root, "Doom")));
+        Assert.Equal(ImportOutcome.Ready, Outcome(Path.Combine(root, "Keen.zip")));
+        Assert.Equal(ImportOutcome.NeedsInstall, Outcome(Path.Combine(root, "Setup Only")));
+        Assert.Equal(ImportOutcome.NeedsInstall, Outcome(Path.Combine(root, "Sierra.cue")));
+        Assert.Equal(ImportOutcome.NeedsInstall, Outcome(zip));
+        Assert.Equal(ImportOutcome.NoProgram, Outcome(Path.Combine(root, "Manuals")));
+    }
 }

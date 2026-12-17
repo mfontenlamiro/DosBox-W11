@@ -21,6 +21,9 @@ public static class GameIdentifier
             case SourceKind.FloppyImage:
                 files.AddRange(ImageFiles(a.FloppyImages, cd: false));
                 break;
+            case SourceKind.Archive:
+                files.AddRange(a.ArchiveFiles);
+                break;
         }
 
         var hints = new List<string?>

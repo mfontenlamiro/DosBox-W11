@@ -36,11 +36,36 @@ public static partial class LaunchPlanBuilder
     [GeneratedRegex(@"^[A-Za-z]:\\")]
     private static partial Regex DriveQualifiedRegex();
 
-    public static LaunchPlan Build(Game game, AppSettings app, AppPaths paths, string enginePath, EngineKind engine, LaunchMode mode)
+    /// <summary>
+    /// Keys typed into an installer that runs without the user: Enter accepts the default choice of
+    /// nearly every DOS installer (install, drive C:, suggested folder, "Yes", "Continue").
+    /// </summary>
+    public const int UnattendedWaitSeconds = 6;
+
+    public const double UnattendedPaceSeconds = 2.5;
+
+    public const int UnattendedKeyCount = 40;
+
+    /// <summary>How long the unattended installer keeps pressing keys.</summary>
+    public static TimeSpan UnattendedTypingTime =>
+        TimeSpan.FromSeconds(UnattendedWaitSeconds + (UnattendedPaceSeconds * UnattendedKeyCount));
+
+    /// <summary>Only DOSBox Staging has the AUTOTYPE command needed for unattended installs.</summary>
+    public static bool SupportsUnattendedInstall(EngineKind engine) => engine == EngineKind.Staging;
+
+    public static LaunchPlan Build(Game game, AppSettings app, AppPaths paths, string enginePath, EngineKind engine, LaunchMode mode, bool unattended = false)
     {
         var warnings = new List<string>();
         var settings = game.EffectiveSettings(app);
-        var autoexec = BuildAutoexec(game, mode, engine, warnings, settings);
+        if (unattended)
+        {
+            // Run the installer in a window, quietly and at full speed.
+            settings = settings.Clone();
+            settings.Fullscreen = false;
+            settings.CpuSpeed = CpuSpeedMode.Max;
+        }
+
+        var autoexec = BuildAutoexec(game, mode, engine, warnings, settings, unattended);
 
         var ctx = new DosBoxConfigBuilder.Context(
             game,
@@ -51,6 +76,12 @@ public static partial class LaunchPlanBuilder
             paths.CapturesFor(game.Id));
 
         var ini = DosBoxConfigBuilder.Build(ctx, autoexec);
+        if (unattended && engine == EngineKind.Staging)
+        {
+            ini.Set("sdl", "pause_when_inactive", false);
+            ini.Set("sdl", "mute_when_inactive", true);
+        }
+
         var configPath = mode == LaunchMode.Play ? paths.ConfigFor(game.Id) : paths.ConfigFor(game.Id + "-" + mode.ToString().ToLowerInvariant());
 
         var args = engine switch
@@ -65,7 +96,7 @@ public static partial class LaunchPlanBuilder
     }
 
     /// <summary>Builds the DOS commands that mount the drives and start the right program.</summary>
-    public static List<string> BuildAutoexec(Game game, LaunchMode mode, EngineKind engine, List<string>? warnings = null, GameSettings? settings = null)
+    public static List<string> BuildAutoexec(Game game, LaunchMode mode, EngineKind engine, List<string>? warnings = null, GameSettings? settings = null, bool unattended = false)
     {
         warnings ??= new List<string>();
         var preLaunch = (settings ?? game.CustomSettings)?.PreLaunchCommands;
@@ -73,7 +104,7 @@ public static partial class LaunchPlanBuilder
 
         if (mode == LaunchMode.Install)
         {
-            AddInstallCommands(game, engine, lines, warnings, preLaunch);
+            AddInstallCommands(game, engine, lines, warnings, preLaunch, unattended);
             return lines;
         }
 
@@ -210,7 +241,7 @@ public static partial class LaunchPlanBuilder
         }
     }
 
-    private static void AddInstallCommands(Game game, EngineKind engine, List<string> lines, List<string> warnings, string? preLaunch)
+    private static void AddInstallCommands(Game game, EngineKind engine, List<string> lines, List<string> warnings, string? preLaunch, bool unattended = false)
     {
         lines.Add($"mount c {DosPath.Quote(game.GameFolder)}");
 
@@ -246,6 +277,12 @@ public static partial class LaunchPlanBuilder
         if (dir.Length > 0)
         {
             lines.Add("cd \\" + DosPath.ToDos(dir));
+        }
+
+        if (unattended && SupportsUnattendedInstall(engine))
+        {
+            var keys = string.Join(' ', Enumerable.Repeat("enter", UnattendedKeyCount));
+            lines.Add(FormattableString.Invariant($"autotype -w {UnattendedWaitSeconds} -p {UnattendedPaceSeconds} {keys}"));
         }
 
         lines.Add(RunCommand(Path.GetFileName(rel.Replace('\\', '/')), null));

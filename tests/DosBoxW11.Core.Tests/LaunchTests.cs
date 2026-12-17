@@ -255,4 +255,21 @@ public class LaunchTests
         Assert.Equal(EngineKind.Staging, EngineLocator.DetectKind("C:/Program Files/DOSBox Staging/dosbox.exe"));
         Assert.Equal(EngineKind.Staging, EngineLocator.DetectKind(@"C:\x\dosbox.exe", "DOSBox Staging"));
     }
+
+    [Fact]
+    public void UnattendedInstallTypesEnterIntoTheInstaller()
+    {
+        var game = new Game { GameFolder = @"C:\G", InstallMedia = InstallMediaKind.CdRom, InstallerExecutable = @"SETUP\INSTALL.EXE" };
+        game.InstallImages.Add(@"E:\x.iso");
+        var lines = LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.Staging, unattended: true);
+        var autotype = lines.Single(l => l.StartsWith("autotype ", StringComparison.Ordinal));
+        Assert.StartsWith("autotype -w 6 -p 2.5 enter enter", autotype);
+        Assert.Equal(LaunchPlanBuilder.UnattendedKeyCount, autotype.Split(' ').Count(w => w == "enter"));
+        Assert.Equal(lines.IndexOf("INSTALL.EXE") - 1, lines.IndexOf(autotype));
+        Assert.Equal("exit", lines[^1]);
+
+        // Engines without AUTOTYPE run the installer normally; a plain install never types.
+        Assert.DoesNotContain(LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.DosBoxX, unattended: true), l => l.StartsWith("autotype", StringComparison.Ordinal));
+        Assert.DoesNotContain(LaunchPlanBuilder.BuildAutoexec(game, LaunchMode.Install, EngineKind.Staging), l => l.StartsWith("autotype", StringComparison.Ordinal));
+    }
 }

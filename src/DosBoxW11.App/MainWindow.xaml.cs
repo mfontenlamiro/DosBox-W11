@@ -134,6 +134,11 @@ public partial class MainWindow : FluentWindow
 
     private void OnGameStarted(object? sender, GameViewModel game)
     {
+        if (AppState.Current.Launcher.RunningUnattended)
+        {
+            return; // background install: shown by the activity indicator
+        }
+
         NowPlayingBar.DataContext = game;
         NowPlayingBar.Visibility = Visibility.Visible;
         if (AppState.Current.Settings.MinimizeWhilePlaying)
@@ -144,6 +149,12 @@ public partial class MainWindow : FluentWindow
 
     private void OnGameFinished(object? sender, SessionResult result)
     {
+        if (result.Unattended)
+        {
+            LibraryPage.RefreshView();
+            return;
+        }
+
         NowPlayingBar.Visibility = Visibility.Collapsed;
         NowPlayingBar.DataContext = null;
         if (WindowState == WindowState.Minimized)

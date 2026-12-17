@@ -107,7 +107,22 @@ public sealed class GameViewModel : ObservableObject
 
     public bool NeedsInstall => Model.Status == GameStatus.NeedsInstall;
 
-    public string StatusText => IsRunning ? "Playing now" : IsInstalled ? "Ready to play" : "Not installed";
+    /// <summary>An automatic install was tried and failed: the user has to run the installer.</summary>
+    public bool ManualInstallNeeded => NeedsInstall && Model.AutoInstallFailed;
+
+    public string StatusText => IsRunning ? "Playing now" : IsInstalled ? "Ready to play" : ManualInstallNeeded ? "Manual install needed" : "Needs installing";
+
+    public bool CanTryAutoInstall => NeedsInstall && !Model.AutoInstallFailed;
+
+    public string InstallBadgeText => ManualInstallNeeded ? "MANUAL INSTALL" : "NEEDS INSTALL";
+
+    public string InstallHintTitle => ManualInstallNeeded
+        ? "This game could not be installed automatically"
+        : "This game needs to be installed";
+
+    public string InstallHintText => ManualInstallNeeded
+        ? "Its installer needs answers that could not be given automatically. Click INSTALL to run it yourself: install to drive C: and accept the suggested folder, then exit the installer. DOSBox W11 then finds the game."
+        : "Click INSTALL to run the original installer in its own window: install to drive C: and exit the installer when it is done. Or let DOSBox W11 try to install it by itself."; 
 
     public bool Favorite
     {

@@ -30,8 +30,11 @@ public sealed class DatEntry
     public string Title => DosGameDatabase.DisplayTitle(Name);
 }
 
-/// <summary>A file of a game being identified. <see cref="FullPath"/> is null for files inside disc images.</summary>
-public sealed record HostFile(string RelativePath, long Size, string? FullPath)
+/// <summary>
+/// A file of a game being identified. <see cref="FullPath"/> is null for files inside disc images;
+/// <see cref="Crc"/> is set when it is already known (files inside a ZIP archive).
+/// </summary>
+public sealed record HostFile(string RelativePath, long Size, string? FullPath, uint? Crc = null)
 {
     public string FileName => Path.GetFileName(RelativePath.Replace('\\', '/'));
 }
@@ -352,12 +355,13 @@ public sealed partial class DosGameDatabase
             foreach (var e in sameSize)
             {
                 var sameName = e.RomName.Equals(file.FileName, StringComparison.OrdinalIgnoreCase);
-                if (file.FullPath is not null)
+                if (file.FullPath is not null || file.Crc is not null)
                 {
-                    if (!crcCache.TryGetValue(file.FullPath, out var crc))
+                    var crc = file.Crc;
+                    if (crc is null && !crcCache.TryGetValue(file.FullPath!, out crc))
                     {
-                        crc = TryCrc(file.FullPath);
-                        crcCache[file.FullPath] = crc;
+                        crc = TryCrc(file.FullPath!);
+                        crcCache[file.FullPath!] = crc;
                     }
 
                     if (crc == e.RomCrc)

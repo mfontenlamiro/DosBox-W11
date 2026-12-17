@@ -47,6 +47,47 @@ public partial class LibraryPage : UserControl
         ShowGame(game);
     }
 
+    /// <summary>Shows how many games still need installing, with a button to install them automatically.</summary>
+    private void UpdateInstallBanner()
+    {
+        var games = AppState.Current.Games;
+        var pending = games.Count(g => g.NeedsInstall);
+        var manual = games.Count(g => g.ManualInstallNeeded);
+        InstallBanner.Visibility = pending > 0 && IsDefaultFilter ? Visibility.Visible : Visibility.Collapsed;
+        if (pending == 0)
+        {
+            return;
+        }
+
+        InstallBannerTitle.Text = pending == 1 ? "1 game needs installing" : $"{pending} games need installing";
+        var auto = pending - manual;
+        var running = AutoInstaller.IsRunning;
+        string which = manual == 0 ? (auto == 1 ? "it" : "them") : (auto == 1 ? "the other one" : $"the other {auto}");
+        InstallBannerText.Text = running
+            ? "Automatic installs are running. Follow the progress at the top right; you can keep using the launcher meanwhile."
+            : manual == pending
+                ? "Automatic install did not work for these games (marked MANUAL INSTALL). Open one and click INSTALL to run its installer yourself."
+                : (manual > 0 ? $"{manual} of them need a manual install (marked MANUAL INSTALL). " : string.Empty)
+                  + $"DOSBox W11 can try to install {which} by itself (experimental): each installer runs minimised and presses Enter to accept the suggested choices.";
+
+        AutoInstallButton.Visibility = auto > 0 && !running ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnAutoInstallAll(object sender, RoutedEventArgs e)
+    {
+        var games = AppState.Current.Games.Where(g => g.NeedsInstall && !g.ManualInstallNeeded).ToList();
+        var task = AutoInstaller.InstallAsync(games);
+        UpdateInstallBanner();
+        await task;
+        RefreshView();
+    }
+
+    private void OnShowNeedInstall(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = string.Empty;
+        FilterBox.SelectedIndex = 2;
+    }
+
     public void RefreshView()
     {
         _sidebarView.Refresh();
@@ -63,6 +104,7 @@ public partial class LibraryPage : UserControl
         AllHeader.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         GameGrid.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
 
+        UpdateInstallBanner();
         var shown = _sidebarView.Count;
         CountText.Text = shown == games.Count ? $"{games.Count} game{(games.Count == 1 ? string.Empty : "s")}" : $"{shown} of {games.Count} games";
         AllTitle.Text = IsDefaultFilter ? $"All games ({shown})" : $"{FilterBox.SelectedItem} ({shown})";

@@ -282,4 +282,26 @@ public class GameDatabaseTests
         GameIdentifier.Apply(game, SampleDb().Find("Lion King, The")!);
         Assert.Equal(("The Lion King", "Lion King, The", 1994, "Action"), (game.Title, game.DatabaseName, game.Year, game.Genre));
     }
+
+    [Fact]
+    public void IdentifiesAZipArchiveWithoutExtractingIt()
+    {
+        using var tmp = new TempDir();
+        var zip = Path.Combine(tmp.Path, "TP.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var s = archive.CreateEntry("TP/MAIN.EXE").Open();
+            s.Write(ThemeParkMain);
+        }
+
+        var analysis = GameImporter.AnalyzeArchive(zip);
+        Assert.Equal(SourceKind.Archive, analysis.Kind);
+        Assert.Equal(@"MAIN.EXE", analysis.SuggestedGame!.RelativePath);
+        Assert.Equal(ImportOutcome.Ready, CollectionScanner.Predict(analysis));
+
+        var result = GameIdentifier.Identify(SampleDb(), analysis);
+        Assert.Equal("Theme Park", result.Confident!.Title);
+        Assert.Equal(MatchKind.Exact, result.Confident.Kind);
+        Assert.False(Directory.Exists(Path.Combine(tmp.Path, "TP")));
+    }
 }

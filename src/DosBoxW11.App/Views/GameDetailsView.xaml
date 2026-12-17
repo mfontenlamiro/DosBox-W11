@@ -175,19 +175,33 @@
                         Margin="0,0,0,16"
                         Padding="18,14"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{StaticResource InstallBrush}"
+                        BorderBrush="#D97706"
                         BorderThickness="1"
                         CornerRadius="8"
                         Visibility="{Binding NeedsInstall, Converter={StaticResource BoolToVisibility}}">
                         <StackPanel>
-                            <TextBlock
-                                FontSize="15"
-                                FontWeight="SemiBold"
-                                Text="This game needs to be installed" />
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon
+                                    Margin="0,0,8,0"
+                                    Filled="True"
+                                    Foreground="#D97706"
+                                    Symbol="Wrench24" />
+                                <TextBlock
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Text="{Binding InstallHintTitle}" />
+                            </StackPanel>
                             <TextBlock
                                 Margin="0,4,0,0"
                                 Style="{StaticResource Caption}"
-                                Text="Click INSTALL. The original installer opens in its own window; install to drive C: and exit the installer when it is done. DOSBox W11 then finds the game and it is ready to play from here." />
+                                Text="{Binding InstallHintText}"
+                                TextWrapping="Wrap" />
+                            <ui:Button
+                                Margin="0,10,0,0"
+                                Click="OnAutoInstall"
+                                Content="Try automatic install"
+                                Icon="{ui:SymbolIcon Wrench24}"
+                                Visibility="{Binding CanTryAutoInstall, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                     </Border>
 
