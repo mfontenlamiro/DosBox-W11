@@ -20,6 +20,8 @@ public sealed class GameViewModel : ObservableObject
     };
 
     private bool _isRunning;
+    private bool _selectMode;
+    private bool _isMarked;
     private TimeSpan _sessionTime;
 
     public GameViewModel(Game game, string capturesDir)
@@ -147,6 +149,20 @@ public sealed class GameViewModel : ObservableObject
                 OnPropertyChanged();
             }
         }
+    }
+
+    /// <summary>The library list shows tick boxes to delete several games.</summary>
+    public bool SelectMode
+    {
+        get => _selectMode;
+        set => Set(ref _selectMode, value);
+    }
+
+    /// <summary>Ticked in the library list for deleting.</summary>
+    public bool IsMarked
+    {
+        get => _isMarked;
+        set => Set(ref _isMarked, value);
     }
 
     public bool IsRunning

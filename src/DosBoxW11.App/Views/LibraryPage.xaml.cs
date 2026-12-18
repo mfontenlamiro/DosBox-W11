@@ -223,10 +223,22 @@ public partial class LibraryPage : UserControl
 
     private void OnGameSelected(object sender, SelectionChangedEventArgs e)
     {
-        if (!_suppressSelection && GameList.SelectedItem is GameViewModel game)
+        if (_suppressSelection || GameList.SelectedItem is not GameViewModel game)
         {
-            ShowGame(game);
+            return;
         }
+
+        if (_deleteMode)
+        {
+            // While deleting, clicking a game ticks or unticks it.
+            game.IsMarked = !game.IsMarked;
+            _suppressSelection = true;
+            GameList.SelectedItem = null;
+            _suppressSelection = false;
+            return;
+        }
+
+        ShowGame(game);
     }
 
     private void OnCardClick(object sender, RoutedEventArgs e)
@@ -301,7 +313,7 @@ public partial class LibraryPage : UserControl
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Remove from library…", SymbolRegular.Delete24, async () => await GameActions.RemoveAsync(owner, game)));
-        menu.Items.Add(Item("Remove several games…", SymbolRegular.DeleteLines20, async () => await GameActions.RemoveManyAsync(owner, game)));
+        menu.Items.Add(Item("Delete several games…", SymbolRegular.DeleteLines20, () => MainWindow.Instance?.LibraryPage.StartDeleteMode(game)));
         return menu;
     }
 
@@ -312,7 +324,87 @@ public partial class LibraryPage : UserControl
         return item;
     }
 
-    private async void OnRemoveMany(object sender, RoutedEventArgs e) => await GameActions.RemoveManyAsync(Window.GetWindow(this)!);
+    // ---- Deleting several games: tick boxes in the game list --------------------------------------
+
+    private bool _deleteMode;
+
+    /// <summary>Shows tick boxes in the game list; <paramref name="mark"/> starts ticked.</summary>
+    public void StartDeleteMode(GameViewModel? mark = null)
+    {
+        _deleteMode = true;
+        foreach (var g in AppState.Current.Games)
+        {
+            g.IsMarked = ReferenceEquals(g, mark);
+            g.SelectMode = true;
+            g.PropertyChanged -= OnGameMarkChanged;
+            g.PropertyChanged += OnGameMarkChanged;
+        }
+
+        ListFooter.Visibility = Visibility.Collapsed;
+        DeleteBar.Visibility = Visibility.Visible;
+        UpdateMarked();
+    }
+
+    private void StopDeleteMode()
+    {
+        _deleteMode = false;
+        foreach (var g in AppState.Current.Games)
+        {
+            g.PropertyChanged -= OnGameMarkChanged;
+            g.SelectMode = false;
+            g.IsMarked = false;
+        }
+
+        ListFooter.Visibility = Visibility.Visible;
+        DeleteBar.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnGameMarkChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GameViewModel.IsMarked))
+        {
+            UpdateMarked();
+        }
+    }
+
+    private void UpdateMarked()
+    {
+        var n = AppState.Current.Games.Count(g => g.IsMarked);
+        MarkedText.Text = n == 1 ? "1 game ticked" : $"{n} games ticked";
+        DeleteMarkedButton.Content = n == 1 ? "Delete 1 game" : $"Delete {n} games";
+        DeleteMarkedButton.IsEnabled = n > 0;
+    }
+
+    private void OnStartDelete(object sender, RoutedEventArgs e) => StartDeleteMode();
+
+    private void OnCancelDelete(object sender, RoutedEventArgs e) => StopDeleteMode();
+
+    private void OnMarkAll(object sender, RoutedEventArgs e)
+    {
+        // Only the games shown (after search and filter).
+        foreach (var g in _sidebarView.Cast<GameViewModel>().ToList())
+        {
+            g.IsMarked = true;
+        }
+    }
+
+    private void OnMarkNone(object sender, RoutedEventArgs e)
+    {
+        foreach (var g in AppState.Current.Games)
+        {
+            g.IsMarked = false;
+        }
+    }
+
+    private async void OnDeleteMarked(object sender, RoutedEventArgs e)
+    {
+        var marked = AppState.Current.Games.Where(g => g.IsMarked).ToList();
+        if (await GameActions.RemoveManyAsync(marked))
+        {
+            StopDeleteMode();
+            RefreshView();
+        }
+    }
 
     private async void OnAddFolder(object sender, RoutedEventArgs e) => await GameActions.AddFolderAsync(Window.GetWindow(this)!);
 

@@ -996,29 +996,70 @@ public static class GameActions
             : $"{game.Title} was removed from your library.");
     }
 
-    /// <summary>Lets the user tick several games and remove them at once; deleting files is opt-in and confirmed.</summary>
-    public static async Task RemoveManyAsync(Window owner, GameViewModel? preselected = null)
+    /// <summary>
+    /// Removes the games ticked in the library list. Deleting their files is opt-in (unticked boxes) and is
+    /// confirmed once more with the list of paths. Returns false when the user cancelled.
+    /// </summary>
+    public static async Task<bool> RemoveManyAsync(IReadOnlyList<GameViewModel> games)
     {
-        if (State.Games.Count == 0)
-        {
-            return;
-        }
-
-        var window = new RemoveGamesWindow(State.Games, preselected) { Owner = owner };
-        if (window.ShowDialog() != true)
-        {
-            return;
-        }
-
-        var chosen = window.Selected.Where(g => !g.IsRunning).ToList();
+        var chosen = games.Where(g => !g.IsRunning).ToList();
         if (chosen.Count == 0)
         {
-            return;
+            return false;
         }
 
+        var panel = new System.Windows.Controls.StackPanel { MaxWidth = 520 };
+        panel.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = "These games are removed from your library:\n• " + string.Join("\n• ", chosen.Take(10).Select(g => g.Title))
+                   + (chosen.Count > 10 ? $"\n…and {chosen.Count - 10} more" : string.Empty)
+                   + "\n\nTheir files stay on disk unless you tick a box below.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var deleteGameBox = new System.Windows.Controls.CheckBox { Content = "Also delete the games' files from disk", Margin = new Thickness(0, 14, 0, 0) };
+        var deleteOriginalsBox = new System.Windows.Controls.CheckBox { Content = "Also delete the original files they were installed from", Margin = new Thickness(0, 4, 0, 0) };
+        panel.Children.Add(deleteGameBox);
+        panel.Children.Add(deleteOriginalsBox);
+        panel.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = "Deleted files go to the Recycle Bin; files on network drives are deleted permanently. Folders and images other games still use are never deleted. You will see the list of files before anything is deleted.",
+            Margin = new Thickness(0, 10, 0, 0),
+            FontSize = 12,
+            Opacity = 0.75,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var dialog = new Wpf.Ui.Controls.MessageBox
+        {
+            Title = chosen.Count == 1 ? "Delete 1 game?" : $"Delete {chosen.Count} games?",
+            Content = panel,
+            PrimaryButtonText = "Remove from library",
+            CloseButtonText = "Cancel",
+            PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Primary,
+        };
+        void Update(object? s, RoutedEventArgs e)
+        {
+            var deleting = deleteGameBox.IsChecked == true || deleteOriginalsBox.IsChecked == true;
+            dialog.PrimaryButtonText = deleting ? "Remove and delete files" : "Remove from library";
+            dialog.PrimaryButtonAppearance = deleting ? Wpf.Ui.Controls.ControlAppearance.Danger : Wpf.Ui.Controls.ControlAppearance.Primary;
+        }
+
+        foreach (var box in new[] { deleteGameBox, deleteOriginalsBox })
+        {
+            box.Checked += Update;
+            box.Unchecked += Update;
+        }
+
+        if (await dialog.ShowDialogAsync() != Wpf.Ui.Controls.MessageBoxResult.Primary)
+        {
+            return false;
+        }
+
+        var deleteGameFiles = deleteGameBox.IsChecked == true;
+        var deleteOriginals = deleteOriginalsBox.IsChecked == true;
         var toDelete = new List<RemovalItem>();
         var kept = new List<RemovalItem>();
-        if (window.DeleteGameFiles || window.DeleteOriginals)
+        if (deleteGameFiles || deleteOriginals)
         {
             var chosenIds = chosen.Select(g => g.Id).ToHashSet();
             var remaining = State.Games.Where(g => !chosenIds.Contains(g.Id)).Select(g => g.Model).ToList();
@@ -1027,7 +1068,7 @@ public static class GameActions
             {
                 foreach (var item in GameRemoval.Plan(g.Model, remaining.Append(g.Model), State.GamesFolder))
                 {
-                    var wanted = item.Kind == RemovalKind.GameFiles ? window.DeleteGameFiles : window.DeleteOriginals;
+                    var wanted = item.Kind == RemovalKind.GameFiles ? deleteGameFiles : deleteOriginals;
                     if (!wanted || !seen.Add(item.Path))
                     {
                         continue;
@@ -1050,7 +1091,7 @@ public static class GameActions
                         $"These will be deleted (to the Recycle Bin where possible):\n• {list}{keptText}",
                         "Delete files"))
                 {
-                    return;
+                    return false;
                 }
             }
         }
@@ -1070,6 +1111,7 @@ public static class GameActions
 
         MainWindow.Instance?.ShowToast((chosen.Count == 1 ? "Removed 1 game" : $"Removed {chosen.Count} games")
             + (toDelete.Count > 0 && failed.Count == 0 ? " and deleted their files." : " from your library."));
+        return true;
     }
 
     /// <summary>Deletes files and folders to the Recycle Bin where Windows allows it. Returns what could not be deleted.</summary>

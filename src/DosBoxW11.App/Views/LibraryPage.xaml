@@ -64,16 +64,25 @@
                                 Tag="{Binding}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <CheckBox
+                                    Grid.Column="0"
+                                    MinWidth="0"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding IsMarked, Mode=TwoWay}"
+                                    Visibility="{Binding SelectMode, Converter={StaticResource BoolToVisibility}}" />
                                 <ContentPresenter
+                                    Grid.Column="1"
                                     Width="28"
                                     Height="40"
                                     Margin="0,0,10,0"
                                     Content="{Binding}"
                                     ContentTemplate="{StaticResource CoverArt}" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                     <TextBlock
                                         FontWeight="SemiBold"
                                         Text="{Binding Title}"
@@ -83,7 +92,7 @@
                                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding StatusText}" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <StackPanel Grid.Column="3" Orientation="Horizontal">
                                     <ui:SymbolIcon
                                         Margin="4,0,0,0"
                                         Filled="True"
@@ -104,11 +113,60 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock
-                    x:Name="CountText"
-                    Grid.Row="4"
-                    Margin="4,8,0,0"
-                    Style="{StaticResource Caption}" />
+                <StackPanel Grid.Row="4" Margin="0,8,0,0">
+                    <!--  Normal: game count and the button that shows tick boxes  -->
+                    <Grid x:Name="ListFooter">
+                        <TextBlock
+                            x:Name="CountText"
+                            Margin="4,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource Caption}" />
+                        <ui:Button
+                            HorizontalAlignment="Right"
+                            Appearance="Transparent"
+                            Click="OnStartDelete"
+                            Content="Delete games"
+                            Icon="{ui:SymbolIcon Delete24}"
+                            ToolTip="Show tick boxes to delete several games at once" />
+                    </Grid>
+                    <!--  Deleting: tick boxes are shown  -->
+                    <StackPanel x:Name="DeleteBar" Visibility="Collapsed">
+                        <Grid>
+                            <TextBlock
+                                x:Name="MarkedText"
+                                Margin="4,0,0,0"
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold" />
+                            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                <ui:Button
+                                    Appearance="Transparent"
+                                    Click="OnMarkAll"
+                                    Content="All" />
+                                <ui:Button
+                                    Appearance="Transparent"
+                                    Click="OnMarkNone"
+                                    Content="None" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:Button
+                                x:Name="DeleteMarkedButton"
+                                HorizontalAlignment="Stretch"
+                                Appearance="Danger"
+                                Click="OnDeleteMarked"
+                                Icon="{ui:SymbolIcon Delete24}" />
+                            <ui:Button
+                                Grid.Column="2"
+                                Click="OnCancelDelete"
+                                Content="Cancel" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -304,13 +362,6 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
                             Orientation="Horizontal">
-                            <ui:Button
-                                Margin="0,0,16,0"
-                                Appearance="Transparent"
-                                Click="OnRemoveMany"
-                                Content="Remove games…"
-                                Icon="{ui:SymbolIcon Delete24}"
-                                ToolTip="Tick several games and remove them at once" />
                             <TextBlock
                                 Margin="0,0,8,0"
                                 VerticalAlignment="Center"
