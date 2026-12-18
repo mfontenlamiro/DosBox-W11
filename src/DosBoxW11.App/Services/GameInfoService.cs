@@ -217,6 +217,86 @@ public sealed class GameInfoService
     }
 
     /// <summary>
+    /// Downloads cover art, a banner and the description of a game in the repository. Runs off the UI thread
+    /// and only changes <paramref name="item"/>; returns true if anything was found.
+    /// </summary>
+    public async Task<bool> DownloadInfoAsync(Core.Models.RepositoryItem item, CancellationToken ct = default)
+    {
+        await _downloadLock.WaitAsync(ct);
+        var temp = Path.Combine(Path.GetTempPath(), "DOSBoxW11-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(temp);
+            var found = false;
+            string? cover = null, hero = null;
+            if (item.DatabaseName is { } name)
+            {
+                cover = await _client.DownloadArtworkAsync(name, item.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
+                hero = await _client.DownloadArtworkAsync(name, item.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
+                    ?? await _client.DownloadArtworkAsync(name, item.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
+            }
+
+            var mainTitle = DosGameDatabase.MainTitle(item.Title);
+            var wiki = await _client.GetWikipediaInfoAsync(item.Title, item.Year, ct)
+                ?? (mainTitle != item.Title ? await _client.GetWikipediaInfoAsync(mainTitle, item.Year, ct) : null);
+            if (wiki is not null)
+            {
+                item.Description = wiki.Description;
+                item.InfoUrl = wiki.PageUrl;
+                item.Developer = wiki.Developer ?? item.Developer;
+                item.Publisher = wiki.Publisher ?? item.Publisher;
+                item.Genre ??= wiki.Genre;
+                item.Year ??= wiki.Year;
+                found = true;
+                if (cover is null && wiki.ImageUrl is not null)
+                {
+                    var ext = Path.GetExtension(new Uri(wiki.ImageUrl).AbsolutePath);
+                    cover = await _client.DownloadImageAsync(wiki.ImageUrl, Path.Combine(temp, "cover" + (ext.Length is > 1 and <= 5 ? ext : ".png")), ct);
+                }
+            }
+
+            Directory.CreateDirectory(_state.Paths.RepositoryArtDir);
+            if (cover is not null)
+            {
+                item.CoverImage = KeepArt(cover, item.Id, "cover");
+                found = true;
+            }
+
+            if (hero is not null)
+            {
+                item.HeroImage = KeepArt(hero, item.Id, "hero");
+                found = true;
+            }
+
+            item.InfoCheckedUtc = DateTime.UtcNow;
+            return found;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
+        {
+            Log($"Could not download information for {item.Title}: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            _downloadLock.Release();
+            try
+            {
+                Directory.Delete(temp, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private string KeepArt(string file, string id, string kind)
+    {
+        var target = Path.Combine(_state.Paths.RepositoryArtDir, $"{id}-{kind}{Path.GetExtension(file).ToLowerInvariant()}");
+        File.Copy(file, target, overwrite: true);
+        return target;
+    }
+
+    /// <summary>
     /// Identifies every game that has never been looked up (for example games added before this feature
     /// existed) and downloads its information. Only confident matches are applied.
     /// </summary>

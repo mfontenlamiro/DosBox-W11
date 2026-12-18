@@ -38,6 +38,15 @@ public sealed class LibraryStore
     public void SaveGames(IEnumerable<Game> games) =>
         Save(_paths.LibraryFile, new LibraryFile { Games = games.ToList() });
 
+    public RepositoryData LoadRepository()
+    {
+        var data = Load<RepositoryData>(_paths.RepositoryFile) ?? new RepositoryData();
+        data.Items ??= new List<RepositoryItem>();
+        return data;
+    }
+
+    public void SaveRepository(RepositoryData data) => Save(_paths.RepositoryFile, data);
+
     public AppSettings LoadSettings() => Load<AppSettings>(_paths.SettingsFile) ?? new AppSettings();
 
     public void SaveSettings(AppSettings settings) => Save(_paths.SettingsFile, settings);

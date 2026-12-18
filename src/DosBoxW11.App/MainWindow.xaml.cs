@@ -119,13 +119,24 @@ public partial class MainWindow : FluentWindow
 
         AppState.Current.SaveSettings();
         SettingsPage.Visibility = Visibility.Collapsed;
+        RepositoryPage.Visibility = Visibility.Collapsed;
         LibraryPage.Visibility = Visibility.Visible;
         _ = LibraryPage.CheckEngineAsync();
+    }
+
+    private void OnRepositoryTab(object sender, RoutedEventArgs e)
+    {
+        AppState.Current.SaveSettings();
+        LibraryPage.Visibility = Visibility.Collapsed;
+        SettingsPage.Visibility = Visibility.Collapsed;
+        RepositoryPage.Visibility = Visibility.Visible;
+        RepositoryPage.OnShown();
     }
 
     private void OnSettingsTab(object sender, RoutedEventArgs e)
     {
         LibraryPage.Visibility = Visibility.Collapsed;
+        RepositoryPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Visible;
         SettingsPage.Refresh();
     }

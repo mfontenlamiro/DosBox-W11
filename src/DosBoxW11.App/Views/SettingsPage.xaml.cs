@@ -61,6 +61,10 @@ public partial class SettingsPage : UserControl
             SoundFontText.Text = Settings.SoundFont ?? "Not set — DOSBox Staging uses its default SoundFont if one is installed.";
             Mt32Text.Text = Settings.Mt32RomFolder ?? "Not set — needed for Roland MT-32 music.";
             GamesFolderText.Text = AppState.Current.GamesFolder;
+            var repository = AppState.Current.Repository.Folder;
+            RepositoryFolderText.Text = repository
+                ?? "Not set — choose the folder with your game collection to browse it in the Repository tab.";
+            ClearRepositoryButton.IsEnabled = OpenRepositoryButton.IsEnabled = repository is not null;
             DataFolderText.Text = AppState.Current.Paths.DataRoot;
             ThemeBox.SelectedItem = UiOptions.Themes.First(o => (AppTheme)o.Value == Settings.Theme);
 
@@ -214,6 +218,25 @@ public partial class SettingsPage : UserControl
             Refresh();
         }
     }
+
+    private void OnBrowseRepositoryFolder(object sender, RoutedEventArgs e)
+    {
+        var repository = AppState.Current.Repository;
+        var folder = Prompts.PickFolder(Owner, "Choose the folder that holds your game collection", repository.Folder);
+        if (folder is not null)
+        {
+            repository.SetFolder(folder);
+            Refresh();
+        }
+    }
+
+    private void OnClearRepositoryFolder(object sender, RoutedEventArgs e)
+    {
+        AppState.Current.Repository.SetFolder(null);
+        Refresh();
+    }
+
+    private void OnOpenRepositoryFolder(object sender, RoutedEventArgs e) => GameActions.OpenFolder(AppState.Current.Repository.Folder);
 
     private void OnOpenGamesFolder(object sender, RoutedEventArgs e)
     {

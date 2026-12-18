@@ -26,6 +26,12 @@ public sealed class AppPaths
 
     public string CoversDir => Path.Combine(DataRoot, "covers");
 
+    /// <summary>What was found in the repository folder (see <see cref="Models.RepositoryItem"/>).</summary>
+    public string RepositoryFile => Path.Combine(DataRoot, "repository.json");
+
+    /// <summary>Artwork downloaded for games in the repository.</summary>
+    public string RepositoryArtDir => Path.Combine(DataRoot, "repository-art");
+
     public string EngineDir => Path.Combine(DataRoot, "engine");
 
     public string DefaultGamesDir => Path.Combine(DataRoot, "Games");

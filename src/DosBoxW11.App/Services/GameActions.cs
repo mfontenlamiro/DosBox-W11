@@ -312,7 +312,24 @@ public static class GameActions
         }
     }
 
-    private static async Task<GameViewModel?> AddOneAsync(Window owner, string path)
+    /// <summary>
+    /// Adds a game from the repository: the usual Add game window opens (where it can also be copied into the
+    /// games folder or installed), and the cover art and details already downloaded are kept.
+    /// </summary>
+    public static async Task<GameViewModel?> AddFromRepositoryAsync(Window owner, RepositoryItemViewModel item)
+    {
+        if (!File.Exists(item.Model.Path) && !Directory.Exists(item.Model.Path))
+        {
+            await Prompts.InfoAsync("Game not found", $"'{item.Model.Path}' is no longer there. Refresh the repository to update the list.");
+            return null;
+        }
+
+        var vm = await AddOneAsync(owner, item.Model.Path, item.Model);
+        State.Repository.UpdateInLibrary();
+        return vm;
+    }
+
+    private static async Task<GameViewModel?> AddOneAsync(Window owner, string path, RepositoryItem? from = null)
     {
         var kind = GameImporter.Classify(path);
         if (kind is null)
@@ -364,6 +381,11 @@ public static class GameActions
         }
 
         var game = dialog.Result;
+        if (from is not null)
+        {
+            ApplyRepositoryInfo(game, from);
+        }
+
         if (dialog.CopyIntoGamesFolder && game.Status == GameStatus.Ready && Directory.Exists(game.GameFolder))
         {
             var source = game.GameFolder;
@@ -394,7 +416,7 @@ public static class GameActions
         var vm = State.AddGame(game);
         MainWindow.Instance?.ShowLibrary(vm);
         MainWindow.Instance?.ShowToast($"{game.Title} was added to your library.");
-        if (State.Settings.DownloadGameInfo && game.DatabaseName is not null)
+        if (State.Settings.DownloadGameInfo && game.DatabaseName is not null && game.InfoCheckedUtc is null)
         {
             _ = DownloadInfoInBackgroundAsync(vm);
         }
@@ -405,6 +427,35 @@ public static class GameActions
         }
 
         return vm;
+    }
+
+    /// <summary>Copies the artwork and details found for a repository game into the new library game.</summary>
+    private static void ApplyRepositoryInfo(Game game, RepositoryItem from)
+    {
+        if (game.DatabaseName is null || game.DatabaseName == from.DatabaseName)
+        {
+            game.DatabaseName ??= from.DatabaseName;
+            game.Year ??= from.Year;
+            game.Genre ??= from.Genre;
+            game.Developer ??= from.Developer;
+            game.Publisher ??= from.Publisher;
+            game.Description ??= from.Description;
+            game.InfoUrl ??= from.InfoUrl;
+            if (from.CoverImage is { } cover && File.Exists(cover) && (game.CoverImage is null || !File.Exists(game.CoverImage)))
+            {
+                game.CoverImage = StoreImage(cover, game.Id, "cover");
+            }
+
+            if (from.HeroImage is { } hero && File.Exists(hero) && game.HeroImage is null)
+            {
+                game.HeroImage = StoreImage(hero, game.Id, "hero");
+            }
+
+            if (from.InfoCheckedUtc is not null && (from.CoverImage is not null || from.Description is not null))
+            {
+                game.InfoCheckedUtc = from.InfoCheckedUtc; // nothing more to download
+            }
+        }
     }
 
     /// <summary>Loads the game database (showing progress only when it is not ready yet) and identifies the game.</summary>

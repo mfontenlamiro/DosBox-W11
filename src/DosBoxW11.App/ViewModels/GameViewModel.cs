@@ -72,11 +72,15 @@ public sealed class GameViewModel : ObservableObject
 
     public bool HasHero => HeroPath is not null;
 
-    public string Initials
+    public string Initials => InitialsFor(Title);
+
+    public Brush PlaceholderBrush => PlaceholderFor(Title);
+
+    /// <summary>One or two letters for a cover placeholder ("Monkey Island" → "MI").</summary>
+    internal static string InitialsFor(string title)
     {
-        get
         {
-            var words = Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            var words = title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Where(w => char.IsLetterOrDigit(w[0]))
                 .ToList();
             return words.Count switch
@@ -88,12 +92,12 @@ public sealed class GameViewModel : ObservableObject
         }
     }
 
-    public Brush PlaceholderBrush
+    /// <summary>A gradient that is always the same for the same title, for games without cover art.</summary>
+    internal static Brush PlaceholderFor(string title)
     {
-        get
         {
             var hash = 0;
-            foreach (var c in Title)
+            foreach (var c in title)
             {
                 hash = (hash * 31) + c;
             }

@@ -177,6 +177,31 @@
                     <ui:Button Click="OnBrowseGamesFolder" Content="Change…" />
                 </StackPanel>
             </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Archive24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Repository folder" />
+                        <TextBlock
+                            x:Name="RepositoryFolderText"
+                            Style="{StaticResource Caption}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button
+                        x:Name="ClearRepositoryButton"
+                        Margin="0,0,8,0"
+                        Click="OnClearRepositoryFolder"
+                        Content="Clear" />
+                    <ui:Button
+                        x:Name="OpenRepositoryButton"
+                        Margin="0,0,8,0"
+                        Click="OnOpenRepositoryFolder"
+                        Content="Open" />
+                    <ui:Button Click="OnBrowseRepositoryFolder" Content="Change…" />
+                </StackPanel>
+            </ui:CardControl>
             <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Storage24}">
                 <ui:CardControl.Header>
                     <StackPanel>

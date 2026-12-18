@@ -48,6 +48,18 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - GOG.com DOS games: their `goggame-*.info` and `dosbox*.conf` files are imported, including mounts
   and settings.
 
+**Repository** (browse a game collection before adding anything)
+- Choose a folder in **Settings → Library → Repository folder** (or on the Repository tab). Every game
+  in it is shown in the **REPOSITORY** tab with its cover art, recognised name, year, genre, developer
+  and description, without being added to your library or changed in any way.
+- Badges show what each game is: **Ready to play**, **Needs installing**, **In library**, **Windows
+  game** or **Can't be added**. Search, and filter by those, or by games not recognised.
+- Click a game to see its details. **Add to library** (or **Add and install**) opens the usual Add game
+  window, where the game can also be copied into your games folder; the cover art and description
+  already downloaded go with it.
+- What was found is remembered (`repository.json`), so the tab opens instantly; **Refresh** reads only
+  new and changed games again.
+
 **Install or play**
 - Games that need no install are ready to play at once.
 - Games that need installing get a guided install: the CD or floppy is mounted, the installer starts,
@@ -192,5 +204,6 @@ DOSBox W11 is a launcher. It contains no emulator code and starts the emulator a
   or later. Build packages bundle it unmodified, in `engine\staging`, with its own licence files.
 - [DOSBox](https://www.dosbox.com/) by the DOSBox Team, and [DOSBox-X](https://dosbox-x.com/).
 - [WPF-UI](https://github.com/lepoco/wpfui) (MIT) for the Fluent controls.
+- [SharpCompress](https://github.com/adamhathcock/sharpcompress) (MIT) to read 7z archives.
 
 You must own the games you add. The launcher does not download games.

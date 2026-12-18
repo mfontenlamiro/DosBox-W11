@@ -32,6 +32,9 @@ public sealed class AppSettings
     /// <summary>Folder where archives are extracted and games are installed. Empty means the default data folder.</summary>
     public string? GamesFolder { get; set; }
 
+    /// <summary>A folder holding a collection of games, shown in the Repository tab (null: none).</summary>
+    public string? RepositoryFolder { get; set; }
+
     /// <summary>
     /// Index of the monitor games run on, in the order SDL enumerates them on Windows
     /// (the primary monitor is always 0). Default: primary monitor.

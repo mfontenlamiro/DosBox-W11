@@ -1,0 +1,270 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.IO;
+using DosBoxW11.App.ViewModels;
+using DosBoxW11.Core.Detection;
+using DosBoxW11.Core.Library;
+using DosBoxW11.Core.Models;
+
+namespace DosBoxW11.App.Services;
+
+/// <summary>
+/// The Repository tab's data: the games in the repository folder with their covers and details. What was
+/// found is kept in repository.json, so opening the tab again is instant and only new or changed games
+/// are read again.
+/// </summary>
+public sealed class RepositoryService
+{
+    private readonly AppState _state;
+    private RepositoryData _data;
+    private Task? _refresh;
+
+    public RepositoryService(AppState state)
+    {
+        _state = state;
+        _data = state.Store.LoadRepository();
+        if (!SameFolder(_data.Folder, Folder))
+        {
+            _data = new RepositoryData { Folder = Folder };
+        }
+
+        foreach (var item in _data.Items.OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase))
+        {
+            Items.Add(new RepositoryItemViewModel(item));
+        }
+
+        UpdateInLibrary();
+        state.Games.CollectionChanged += (_, _) => UpdateInLibrary();
+    }
+
+    /// <summary>Raised on the UI thread when items were added, removed or changed by a refresh.</summary>
+    public event Action? Changed;
+
+    public ObservableCollection<RepositoryItemViewModel> Items { get; } = new();
+
+    /// <summary>The repository folder chosen in Settings, or null.</summary>
+    public string? Folder => string.IsNullOrWhiteSpace(_state.Settings.RepositoryFolder) ? null : _state.Settings.RepositoryFolder;
+
+    public bool IsRefreshing => _refresh is { IsCompleted: false };
+
+    /// <summary>True once the folder was read at least once in this session.</summary>
+    public bool WasRefreshed { get; private set; }
+
+    /// <summary>Changes the repository folder; what was found in the old one is forgotten.</summary>
+    public void SetFolder(string? folder)
+    {
+        _state.Settings.RepositoryFolder = string.IsNullOrWhiteSpace(folder) ? null : folder;
+        _state.SaveSettings();
+        _data = new RepositoryData { Folder = Folder };
+        Items.Clear();
+        WasRefreshed = false;
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Marks the games that are already in the library.</summary>
+    public void UpdateInLibrary()
+    {
+        var games = _state.Games.Select(g => g.Model).ToList();
+        foreach (var vm in Items)
+        {
+            vm.InLibrary = CollectionScanner.IsInLibrary(new CollectionEntry(vm.Model.Path, vm.Model.Kind), games);
+        }
+    }
+
+    /// <summary>
+    /// Reads the folder again: new and changed games are analysed and recognised, games that are gone are
+    /// dropped, then cover art and descriptions are downloaded for games that have none yet.
+    /// </summary>
+    public Task RefreshAsync()
+    {
+        if (IsRefreshing)
+        {
+            return _refresh!;
+        }
+
+        _refresh = RefreshCoreAsync();
+        return _refresh;
+    }
+
+    private async Task RefreshCoreAsync()
+    {
+        var folder = Folder;
+        if (folder is null)
+        {
+            return;
+        }
+
+        using var activity = Activity.Begin("Reading the repository…", canCancel: true);
+        var ct = activity.Token;
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                MainWindow.Instance?.ShowToast($"The repository folder '{folder}' can't be found. Is the drive connected?");
+                return;
+            }
+
+            var entries = await Task.Run(() => CollectionScanner.FindGames(folder, ct), ct);
+            if (entries.Count == 0 && CollectionScanner.LooksLikeGame(folder))
+            {
+                entries = new[] { new CollectionEntry(folder, SourceKind.Folder) };
+            }
+
+            // Drop games that are no longer there.
+            var paths = entries.Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var gone in Items.Where(i => !paths.Contains(i.Model.Path)).ToList())
+            {
+                Items.Remove(gone);
+            }
+
+            var known = Items.ToDictionary(i => i.Model.Path, StringComparer.OrdinalIgnoreCase);
+            var snapshot = known.ToDictionary(k => k.Key, k => k.Value.Model, StringComparer.OrdinalIgnoreCase);
+            var todo = await Task.Run(
+                () => entries.Where(e => !snapshot.TryGetValue(e.Path, out var m) || !Repository.IsCurrent(m)).ToList(),
+                ct);
+
+            if (todo.Count > 0)
+            {
+                activity.Report("Loading the DOS game database…");
+                var db = await _state.Info.GetDatabaseAsync();
+                var games = _state.Games.Select(g => g.Model).ToList();
+                for (var i = 0; i < todo.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var entry = todo[i];
+                    activity.Report($"Reading games {i + 1} of {todo.Count}: {entry.Name}");
+                    var item = await Task.Run(() => Repository.Analyze(entry, db), ct);
+                    if (known.TryGetValue(entry.Path, out var vm))
+                    {
+                        if (vm.Model.DatabaseName == item.DatabaseName)
+                        {
+                            // Same game: keep the artwork and description already downloaded.
+                            item.CoverImage = vm.Model.CoverImage;
+                            item.HeroImage = vm.Model.HeroImage;
+                            item.Description = vm.Model.Description;
+                            item.InfoUrl = vm.Model.InfoUrl;
+                            item.InfoCheckedUtc = vm.Model.InfoCheckedUtc;
+                        }
+
+                        vm.Update(item);
+                    }
+                    else
+                    {
+                        vm = new RepositoryItemViewModel(item);
+                        Insert(vm);
+                        known[entry.Path] = vm;
+                    }
+
+                    vm.InLibrary = CollectionScanner.IsInLibrary(entry, games);
+                    if (i % 25 == 24)
+                    {
+                        Save();
+                    }
+                }
+            }
+
+            Save();
+            WasRefreshed = true;
+            Changed?.Invoke();
+
+            if (_state.Settings.DownloadGameInfo)
+            {
+                await DownloadInfoAsync(activity, ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine(ex);
+            MainWindow.Instance?.ShowToast("The repository could not be read: " + ex.Message);
+        }
+        finally
+        {
+            Save();
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Downloads covers and descriptions, recognised games first.</summary>
+    private async Task DownloadInfoAsync(Activity activity, CancellationToken ct)
+    {
+        var todo = Items.Where(i => i.Model.InfoCheckedUtc is null)
+            .OrderByDescending(i => i.IsRecognised)
+            .ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        for (var i = 0; i < todo.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var vm = todo[i];
+            activity.Report($"Downloading covers {i + 1} of {todo.Count}: {vm.Title}");
+            var copy = Clone(vm.Model);
+            await Task.Run(() => _state.Info.DownloadInfoAsync(copy, ct), ct);
+            vm.Update(copy);
+            if (i % 10 == 9)
+            {
+                Save();
+            }
+        }
+    }
+
+    /// <summary>Forgets the downloaded details so that they are looked for again.</summary>
+    public void ResetInfo(RepositoryItemViewModel vm)
+    {
+        vm.Model.InfoCheckedUtc = null;
+        vm.Refresh();
+    }
+
+    private void Insert(RepositoryItemViewModel vm)
+    {
+        var index = 0;
+        while (index < Items.Count && string.Compare(Items[index].Title, vm.Title, StringComparison.CurrentCultureIgnoreCase) < 0)
+        {
+            index++;
+        }
+
+        Items.Insert(index, vm);
+    }
+
+    private void Save()
+    {
+        try
+        {
+            _data.Folder = Folder;
+            _data.Items = Items.Select(i => i.Model).ToList();
+            _state.Store.SaveRepository(_data);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine(ex);
+        }
+    }
+
+    private static RepositoryItem Clone(RepositoryItem m) => new()
+    {
+        Id = m.Id,
+        Path = m.Path,
+        Kind = m.Kind,
+        Size = m.Size,
+        ModifiedUtc = m.ModifiedUtc,
+        Title = m.Title,
+        Year = m.Year,
+        Genre = m.Genre,
+        Developer = m.Developer,
+        Publisher = m.Publisher,
+        DatabaseName = m.DatabaseName,
+        Description = m.Description,
+        InfoUrl = m.InfoUrl,
+        CoverImage = m.CoverImage,
+        HeroImage = m.HeroImage,
+        Outcome = m.Outcome,
+        Note = m.Note,
+        InfoCheckedUtc = m.InfoCheckedUtc,
+    };
+
+    private static bool SameFolder(string? a, string? b) =>
+        string.Equals(a?.TrimEnd('\\', '/'), b?.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+}

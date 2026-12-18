@@ -31,6 +31,7 @@ public sealed class AppState
 
         Launcher = new GameLauncher(this);
         Info = new GameInfoService(this);
+        Repository = new RepositoryService(this);
     }
 
     public static AppState Current { get; private set; } = null!;
@@ -49,6 +50,9 @@ public sealed class AppState
 
     /// <summary>Game identification and artwork / description downloads.</summary>
     public GameInfoService Info { get; }
+
+    /// <summary>The games in the repository folder (Repository tab).</summary>
+    public RepositoryService Repository { get; }
 
     public ObservableCollection<GameViewModel> Games { get; } = new();
 

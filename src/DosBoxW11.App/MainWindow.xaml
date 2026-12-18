@@ -39,6 +39,13 @@
                     IsChecked="True"
                     Style="{StaticResource NavTab}" />
                 <RadioButton
+                    x:Name="RepositoryTab"
+                    Checked="OnRepositoryTab"
+                    Content="REPOSITORY"
+                    GroupName="Nav"
+                    Style="{StaticResource NavTab}"
+                    ToolTip="Browse a folder with your game collection, with cover art and details" />
+                <RadioButton
                     x:Name="SettingsTab"
                     Checked="OnSettingsTab"
                     Content="SETTINGS"
@@ -111,6 +118,7 @@
         <!--  Pages  -->
         <Grid Grid.Row="2">
             <views:LibraryPage x:Name="LibraryPage" />
+            <views:RepositoryPage x:Name="RepositoryPage" Visibility="Collapsed" />
             <views:SettingsPage x:Name="SettingsPage" Visibility="Collapsed" />
         </Grid>
 

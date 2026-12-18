@@ -1,0 +1,170 @@
+using System.IO;
+using System.Windows.Media;
+using DosBoxW11.Core.Detection;
+using DosBoxW11.Core.Models;
+
+namespace DosBoxW11.App.ViewModels;
+
+/// <summary>A game in the repository, as shown in the Repository tab.</summary>
+public sealed class RepositoryItemViewModel : ObservableObject
+{
+    private static readonly Brush ReadyBrush = Frozen(Color.FromArgb(0xE6, 0x2E, 0xA0, 0x43));
+    private static readonly Brush InstallBrush = Frozen(Color.FromArgb(0xE6, 0xD9, 0x77, 0x06));
+    private static readonly Brush GreyBrush = Frozen(Color.FromArgb(0xE6, 0x55, 0x5B, 0x66));
+    private static readonly Brush LibraryBrush = Frozen(Color.FromArgb(0xE6, 0x1F, 0x6F, 0xEB));
+
+    private bool _inLibrary;
+
+    public RepositoryItemViewModel(RepositoryItem model)
+    {
+        Model = model;
+    }
+
+    public RepositoryItem Model { get; private set; }
+
+    public string Title => Model.Title;
+
+    public string Initials => GameViewModel.InitialsFor(Title);
+
+    public Brush PlaceholderBrush => GameViewModel.PlaceholderFor(Title);
+
+    public string? CoverPath => Model.CoverImage is { } c && File.Exists(c) ? c : null;
+
+    public bool HasCover => CoverPath is not null;
+
+    public string? HeroPath => (Model.HeroImage is { } h && File.Exists(h) ? h : null) ?? CoverPath;
+
+    public bool HasHero => HeroPath is not null;
+
+    /// <summary>"1990 · Strategy · Bullfrog".</summary>
+    public string Subtitle
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Model.Year is { } y)
+            {
+                parts.Add(y.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            if (!string.IsNullOrWhiteSpace(Model.Genre))
+            {
+                parts.Add(Model.Genre!);
+            }
+
+            if (!string.IsNullOrWhiteSpace(Model.Developer ?? Model.Publisher))
+            {
+                parts.Add((Model.Developer ?? Model.Publisher)!);
+            }
+
+            return parts.Count == 0 ? KindText : string.Join("  ·  ", parts);
+        }
+    }
+
+    public string? Description => Model.Description;
+
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Model.Description);
+
+    public string DescriptionText => HasDescription
+        ? Model.Description!
+        : Model.InfoCheckedUtc is null
+            ? "Looking for a description…"
+            : "No description was found for this game.";
+
+    public bool InLibrary
+    {
+        get => _inLibrary;
+        set
+        {
+            if (Set(ref _inLibrary, value))
+            {
+                OnAllPropertiesChanged();
+            }
+        }
+    }
+
+    public bool CanAdd => !InLibrary && Model.Outcome is ImportOutcome.Ready or ImportOutcome.NeedsInstall;
+
+    public bool NeedsInstall => Model.Outcome == ImportOutcome.NeedsInstall;
+
+    public bool IsRecognised => Model.DatabaseName is not null;
+
+    public string BadgeText => InLibrary
+        ? "IN LIBRARY"
+        : Model.Outcome switch
+        {
+            ImportOutcome.Ready => "READY TO PLAY",
+            ImportOutcome.NeedsInstall => "NEEDS INSTALLING",
+            ImportOutcome.WindowsOnly => "WINDOWS GAME",
+            _ => "CAN'T BE ADDED",
+        };
+
+    public Brush BadgeBrush => InLibrary
+        ? LibraryBrush
+        : Model.Outcome switch
+        {
+            ImportOutcome.Ready => ReadyBrush,
+            ImportOutcome.NeedsInstall => InstallBrush,
+            _ => GreyBrush,
+        };
+
+    public string StatusText => InLibrary
+        ? "This game is already in your library."
+        : Model.Outcome switch
+        {
+            ImportOutcome.Ready => "Ready to play: add it to your library and play it right away.",
+            ImportOutcome.NeedsInstall => "This game has to be installed. Adding it starts the installation; the installed game goes to your games folder.",
+            ImportOutcome.WindowsOnly => "This is a Windows game, not a DOS game, so it can't be played here.",
+            _ => Model.Note is { Length: > 0 } note ? $"This game can't be added: {note}" : "No DOS program or installer was found, so this game can't be added.",
+        };
+
+    public string AddButtonText => NeedsInstall ? "Add and install" : "Add to library";
+
+    public string KindText => Model.Kind switch
+    {
+        SourceKind.Archive => Path.GetExtension(Model.Path).ToLowerInvariant() == ".7z" ? "7z archive" : "ZIP archive",
+        SourceKind.CdImage => "CD image",
+        SourceKind.FloppyImage => "Floppy images",
+        _ => "Folder",
+    };
+
+    public string SizeText => Model.Size switch
+    {
+        <= 0 => "—",
+        < 1024 * 1024 => $"{Model.Size / 1024.0:0} KB",
+        < 1024L * 1024 * 1024 => $"{Model.Size / (1024.0 * 1024):0.0} MB",
+        _ => $"{Model.Size / (1024.0 * 1024 * 1024):0.00} GB",
+    };
+
+    public string YearText => Model.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—";
+
+    public string GenreText => Model.Genre ?? "—";
+
+    public string DeveloperText => Model.Developer ?? "—";
+
+    public string PublisherText => Model.Publisher ?? "—";
+
+    public bool HasInfoUrl => !string.IsNullOrEmpty(Model.InfoUrl);
+
+    public void Update(RepositoryItem model)
+    {
+        Model = model;
+        OnAllPropertiesChanged();
+    }
+
+    public void Refresh() => OnAllPropertiesChanged();
+
+    public bool Matches(string query) =>
+        Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+        || Path.GetFileName(Model.Path).Contains(query, StringComparison.CurrentCultureIgnoreCase)
+        || (Model.Developer?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false)
+        || (Model.Publisher?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false)
+        || (Model.Genre?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false);
+
+    private static Brush Frozen(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+}
