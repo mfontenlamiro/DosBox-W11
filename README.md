@@ -54,11 +54,14 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   and description, without being added to your library or changed in any way.
 - Badges show what each game is: **Ready to play**, **Needs installing**, **In library**, **Windows
   game** or **Can't be added**. Search, and filter by those, or by games not recognised.
+- Versions of the same game (`A-Train (1992)(Maxis)`, `A-Train (1992)(Maxis)(Rev)`…) share one cover
+  marked "N versions"; its details list every version with its own Add / Install button.
 - Click a game to see its details. **Add to library** (or **Add and install**) opens the usual Add game
   window, where the game can also be copied into your games folder; the cover art and description
   already downloaded go with it.
-- What was found is remembered (`repository.json`), so the tab opens instantly; **Refresh** reads only
-  new and changed games again.
+- What was found is remembered in a `Repository` folder next to `DOSBoxW11.exe` (`repository.json` and
+  the downloaded artwork), so the tab opens instantly. When the launcher starts it checks the folder
+  in the background for new or changed games; **Refresh** does the same on demand.
 
 **Install or play**
 - Games that need no install are ready to play at once.

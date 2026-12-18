@@ -36,6 +36,9 @@ public partial class MainWindow : FluentWindow
         {
             await LibraryPage.CheckEngineAsync();
             await UpgradeGogInstallersAsync();
+
+            // Look for games added to the repository folder since last time (in the background).
+            _ = AppState.Current.Repository.RefreshAsync();
             await IdentifyNewGamesAsync();
         };
     }

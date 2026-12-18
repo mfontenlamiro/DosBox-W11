@@ -65,6 +65,20 @@ catch {
 $zip = "$Output.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 # .NET directly instead of Compress-Archive (see fetch-engine.ps1).
+# The user's own data that may sit next to the exe (Repository, portable Data) is left out.
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $Output).Path, (Join-Path (Resolve-Path (Split-Path $zip -Parent)).Path (Split-Path $zip -Leaf)))
+$root = (Resolve-Path $Output).Path.TrimEnd('\')
+$zipPath = Join-Path (Resolve-Path (Split-Path $zip -Parent)).Path (Split-Path $zip -Leaf)
+$archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in Get-ChildItem -Path $root -Recurse -File) {
+        $relative = $file.FullName.Substring($root.Length + 1)
+        if ($relative -match '^(Repository|Data)[\\/]') { continue }
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $relative.Replace('\', '/')) | Out-Null
+    }
+}
+finally {
+    $archive.Dispose()
+}
 Write-Host "Done: $Output (and $zip)"

@@ -36,21 +36,21 @@ public partial class RepositoryPage : UserControl
     public RepositoryPage()
     {
         InitializeComponent();
-        _view = CollectionViewSource.GetDefaultView(Repo.Items);
-        _view.Filter = o => o is RepositoryItemViewModel vm && Matches(vm);
+        _view = CollectionViewSource.GetDefaultView(Repo.Groups);
+        _view.Filter = o => o is RepositoryGroupViewModel g && Matches(g);
         RepoGrid.ItemsSource = _view;
         FilterBox.ItemsSource = Filters;
         FilterBox.SelectedIndex = 0;
         Repo.Changed += UpdateState;
 
         // While the folder is read, games appear one by one: only the counts change, the view filters new items itself.
-        Repo.Items.CollectionChanged += (_, _) => UpdateState(refilter: false);
+        Repo.Groups.CollectionChanged += (_, _) => UpdateState(refilter: false);
         UpdateState();
     }
 
     private static RepositoryService Repo => AppState.Current.Repository;
 
-    private RepositoryItemViewModel? Selected => DetailsPanel.DataContext as RepositoryItemViewModel;
+    private RepositoryGroupViewModel? Selected => DetailsPanel.DataContext as RepositoryGroupViewModel;
 
     /// <summary>Called when the tab is opened: reads the folder the first time.</summary>
     public void OnShown()
@@ -77,21 +77,21 @@ public partial class RepositoryPage : UserControl
         }
     }
 
-    private bool Matches(RepositoryItemViewModel vm)
+    private bool Matches(RepositoryGroupViewModel g)
     {
-        if (_search.Length > 0 && !vm.Matches(_search))
+        if (_search.Length > 0 && !g.Matches(_search))
         {
             return false;
         }
 
         return FilterBox?.SelectedIndex switch
         {
-            1 => !vm.InLibrary,
-            2 => vm.InLibrary,
-            3 => vm.Model.Outcome == ImportOutcome.Ready,
-            4 => vm.Model.Outcome == ImportOutcome.NeedsInstall,
-            5 => vm.Model.Outcome is ImportOutcome.NoProgram or ImportOutcome.WindowsOnly,
-            6 => !vm.IsRecognised,
+            1 => !g.InLibrary,
+            2 => g.InLibrary,
+            3 => g.AnyReady,
+            4 => g.AnyNeedsInstall,
+            5 => g.NoneCanBeAdded,
+            6 => !g.IsRecognised,
             _ => true,
         };
     }
@@ -119,11 +119,12 @@ public partial class RepositoryPage : UserControl
             return;
         }
 
-        var total = Repo.Items.Count;
-        var inLibrary = Repo.Items.Count(i => i.InLibrary);
+        var total = Repo.Groups.Count;
+        var files = Repo.Items.Count;
+        var inLibrary = Repo.Groups.Count(g => g.InLibrary);
         FolderText.Text = total == 0
             ? folder!
-            : $"{folder}  ·  {total} games  ·  {inLibrary} in your library";
+            : $"{folder}  ·  {total} games" + (files > total ? $" ({files} versions)" : string.Empty) + $"  ·  {inLibrary} in your library";
 
         if (refilter)
         {
@@ -140,7 +141,7 @@ public partial class RepositoryPage : UserControl
                     : "Click Refresh to read the repository folder."
             : "No game matches the search or filter.";
 
-        if (Selected is { } sel && !Repo.Items.Contains(sel))
+        if (Selected is { } sel && !Repo.Groups.Contains(sel))
         {
             CloseDetails();
         }
@@ -172,42 +173,51 @@ public partial class RepositoryPage : UserControl
 
     private void OnCardClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: RepositoryItemViewModel vm })
+        if (sender is FrameworkElement { Tag: RepositoryGroupViewModel g })
         {
-            DetailsPanel.DataContext = vm;
-            DetailsPanel.Visibility = Visibility.Visible;
+            ShowDetails(g);
         }
+    }
+
+    private void ShowDetails(RepositoryGroupViewModel g)
+    {
+        DetailsPanel.DataContext = g;
+        DetailsPanel.Visibility = Visibility.Visible;
     }
 
     private void OnCardRightClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: RepositoryItemViewModel vm } element)
+        if (sender is not FrameworkElement { Tag: RepositoryGroupViewModel g } element)
         {
             return;
         }
 
         e.Handled = true;
         var menu = new ContextMenu();
-        if (vm.CanAdd)
+        if (g.OnlyAddable is { } addable && !g.HasSeveralVersions)
         {
-            menu.Items.Add(Item(vm.AddButtonText, SymbolRegular.Add24, async () => await AddAsync(vm)));
+            menu.Items.Add(Item(addable.AddButtonText, SymbolRegular.Add24, async () => await AddAsync(addable)));
         }
 
-        if (vm.InLibrary)
+        menu.Items.Add(Item(g.HasSeveralVersions ? $"Show the {g.Count} versions" : "Show details", SymbolRegular.Info24, () => ShowDetails(g)));
+        if (g.Versions.FirstOrDefault(v => v.InLibrary) is { } inLibrary)
         {
-            menu.Items.Add(Item("Show in library", SymbolRegular.Library24, () => ShowInLibrary(vm)));
+            menu.Items.Add(Item("Show in library", SymbolRegular.Library24, () => ShowInLibrary(inLibrary)));
         }
 
-        menu.Items.Add(Item("Show details", SymbolRegular.Info24, () =>
+        if (!g.HasSeveralVersions)
         {
-            DetailsPanel.DataContext = vm;
-            DetailsPanel.Visibility = Visibility.Visible;
-        }));
-        menu.Items.Add(Item("Open location", SymbolRegular.FolderOpen24, () => OpenLocation(vm)));
+            menu.Items.Add(Item("Open location", SymbolRegular.FolderOpen24, () => OpenLocation(g.Versions[0])));
+        }
+
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Download cover and details again", SymbolRegular.ArrowDownload24, async () =>
         {
-            Repo.ResetInfo(vm);
+            foreach (var v in g.Versions)
+            {
+                Repo.ResetInfo(v);
+            }
+
             await RefreshAsync();
         }));
         menu.PlacementTarget = element;
@@ -221,9 +231,9 @@ public partial class RepositoryPage : UserControl
         return item;
     }
 
-    private async void OnAdd(object sender, RoutedEventArgs e)
+    private async void OnAddVersion(object sender, RoutedEventArgs e)
     {
-        if (Selected is { } vm)
+        if (sender is FrameworkElement { Tag: RepositoryItemViewModel vm })
         {
             await AddAsync(vm);
         }
@@ -241,9 +251,9 @@ public partial class RepositoryPage : UserControl
         UpdateState();
     }
 
-    private void OnShowInLibrary(object sender, RoutedEventArgs e)
+    private void OnShowVersionInLibrary(object sender, RoutedEventArgs e)
     {
-        if (Selected is { } vm)
+        if (sender is FrameworkElement { Tag: RepositoryItemViewModel vm })
         {
             ShowInLibrary(vm);
         }
@@ -256,9 +266,9 @@ public partial class RepositoryPage : UserControl
         MainWindow.Instance?.ShowLibrary(game);
     }
 
-    private void OnOpenLocation(object sender, RoutedEventArgs e)
+    private void OnOpenVersion(object sender, RoutedEventArgs e)
     {
-        if (Selected is { } vm)
+        if (sender is FrameworkElement { Tag: RepositoryItemViewModel vm })
         {
             OpenLocation(vm);
         }
@@ -286,7 +296,7 @@ public partial class RepositoryPage : UserControl
 
     private void OnMoreInfo(object sender, RoutedEventArgs e)
     {
-        if (Selected?.Model.InfoUrl is { } url)
+        if (Selected?.InfoUrl is { } url)
         {
             GameActions.OpenUrl(url);
         }

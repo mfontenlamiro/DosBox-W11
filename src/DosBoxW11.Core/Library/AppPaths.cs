@@ -7,9 +7,10 @@ namespace DosBoxW11.Core.Library;
 /// </summary>
 public sealed class AppPaths
 {
-    public AppPaths(string dataRoot)
+    public AppPaths(string dataRoot, string? repositoryDir = null)
     {
         DataRoot = dataRoot;
+        RepositoryDir = repositoryDir ?? Path.Combine(dataRoot, "Repository");
     }
 
     public string DataRoot { get; }
@@ -26,11 +27,22 @@ public sealed class AppPaths
 
     public string CoversDir => Path.Combine(DataRoot, "covers");
 
+    /// <summary>
+    /// Where the Repository tab keeps what it found and the artwork it downloaded: a "Repository" folder next
+    /// to the launcher (or in the data folder when the launcher's folder can't be written to).
+    /// </summary>
+    public string RepositoryDir { get; }
+
     /// <summary>What was found in the repository folder (see <see cref="Models.RepositoryItem"/>).</summary>
-    public string RepositoryFile => Path.Combine(DataRoot, "repository.json");
+    public string RepositoryFile => Path.Combine(RepositoryDir, "repository.json");
 
     /// <summary>Artwork downloaded for games in the repository.</summary>
-    public string RepositoryArtDir => Path.Combine(DataRoot, "repository-art");
+    public string RepositoryArtDir => Path.Combine(RepositoryDir, "art");
+
+    /// <summary>Where earlier versions kept the repository data.</summary>
+    public string LegacyRepositoryFile => Path.Combine(DataRoot, "repository.json");
+
+    public string LegacyRepositoryArtDir => Path.Combine(DataRoot, "repository-art");
 
     public string EngineDir => Path.Combine(DataRoot, "engine");
 
@@ -51,7 +63,7 @@ public sealed class AppPaths
     {
         if (File.Exists(Path.Combine(appDirectory, "portable.txt")))
         {
-            return new AppPaths(Path.Combine(appDirectory, "Data"));
+            return new AppPaths(Path.Combine(appDirectory, "Data"), Path.Combine(appDirectory, "Repository"));
         }
 
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -60,7 +72,26 @@ public sealed class AppPaths
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
         }
 
-        return new AppPaths(Path.Combine(local, "DOSBoxW11"));
+        var dataRoot = Path.Combine(local, "DOSBoxW11");
+        var nextToApp = Path.Combine(appDirectory, "Repository");
+        return new AppPaths(dataRoot, CanWrite(nextToApp) ? nextToApp : null);
+    }
+
+    /// <summary>True if files can be created in <paramref name="folder"/> (it is created if needed).</summary>
+    private static bool CanWrite(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var probe = Path.Combine(folder, ".write-test");
+            File.WriteAllText(probe, string.Empty);
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     public void EnsureCreated()

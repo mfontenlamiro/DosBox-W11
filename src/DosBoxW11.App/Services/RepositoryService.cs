@@ -29,6 +29,7 @@ public sealed class RepositoryService
             _data = new RepositoryData { Folder = Folder };
         }
 
+        Items.CollectionChanged += OnItemsChanged;
         foreach (var item in _data.Items.OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase))
         {
             Items.Add(new RepositoryItemViewModel(item));
@@ -42,6 +43,103 @@ public sealed class RepositoryService
     public event Action? Changed;
 
     public ObservableCollection<RepositoryItemViewModel> Items { get; } = new();
+
+    /// <summary>The games shown as covers: the versions of the same game are grouped under one cover.</summary>
+    public ObservableCollection<RepositoryGroupViewModel> Groups { get; } = new();
+
+    private readonly Dictionary<string, RepositoryGroupViewModel> _groups = new(StringComparer.Ordinal);
+    private readonly Dictionary<RepositoryItemViewModel, RepositoryGroupViewModel> _groupOf = new();
+
+    private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            Groups.Clear();
+            _groups.Clear();
+            _groupOf.Clear();
+            return;
+        }
+
+        foreach (RepositoryItemViewModel old in e.OldItems ?? Array.Empty<RepositoryItemViewModel>())
+        {
+            Unplace(old);
+        }
+
+        foreach (RepositoryItemViewModel added in e.NewItems ?? Array.Empty<RepositoryItemViewModel>())
+        {
+            Place(added);
+        }
+    }
+
+    /// <summary>Puts an item under the cover of its game (again, after its title may have changed).</summary>
+    private void Place(RepositoryItemViewModel vm)
+    {
+        var key = RepositoryGroupViewModel.KeyFor(vm);
+        if (_groupOf.TryGetValue(vm, out var current))
+        {
+            if (current.Key == key)
+            {
+                current.Refresh();
+                return;
+            }
+
+            Unplace(vm);
+        }
+
+        if (!_groups.TryGetValue(key, out var group))
+        {
+            group = new RepositoryGroupViewModel(key);
+            _groups[key] = group;
+            var index = 0;
+            while (index < Groups.Count && string.Compare(Groups[index].Title, vm.Title, StringComparison.CurrentCultureIgnoreCase) < 0)
+            {
+                index++;
+            }
+
+            group.Versions.Add(vm);
+            Groups.Insert(index, group);
+        }
+        else
+        {
+            group.Versions.Add(vm);
+            group.Refresh();
+        }
+
+        _groupOf[vm] = group;
+    }
+
+    private void Unplace(RepositoryItemViewModel vm)
+    {
+        if (!_groupOf.Remove(vm, out var group))
+        {
+            return;
+        }
+
+        group.Versions.Remove(vm);
+        if (group.Versions.Count == 0)
+        {
+            _groups.Remove(group.Key);
+            Groups.Remove(group);
+        }
+        else
+        {
+            group.Refresh();
+        }
+    }
+
+    /// <summary>Puts the covers in alphabetical order again (titles change when games are recognised).</summary>
+    private void SortGroups()
+    {
+        var sorted = Groups.OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var at = Groups.IndexOf(sorted[i]);
+            if (at != i)
+            {
+                Groups.Move(at, i);
+            }
+        }
+    }
 
     /// <summary>The repository folder chosen in Settings, or null.</summary>
     public string? Folder => string.IsNullOrWhiteSpace(_state.Settings.RepositoryFolder) ? null : _state.Settings.RepositoryFolder;
@@ -70,6 +168,11 @@ public sealed class RepositoryService
         foreach (var vm in Items)
         {
             vm.InLibrary = CollectionScanner.IsInLibrary(new CollectionEntry(vm.Model.Path, vm.Model.Kind), games);
+        }
+
+        foreach (var group in Groups)
+        {
+            group.Refresh();
         }
     }
 
@@ -120,6 +223,8 @@ public sealed class RepositoryService
             }
 
             var known = Items.ToDictionary(i => i.Model.Path, StringComparer.OrdinalIgnoreCase);
+            var hadGames = known.Count > 0;
+            var added = 0;
             var snapshot = known.ToDictionary(k => k.Key, k => k.Value.Model, StringComparer.OrdinalIgnoreCase);
             var todo = await Task.Run(
                 () => entries.Where(e => !snapshot.TryGetValue(e.Path, out var m) || !Repository.IsCurrent(m)).ToList(),
@@ -149,11 +254,13 @@ public sealed class RepositoryService
                         }
 
                         vm.Update(item);
+                        Place(vm);
                     }
                     else
                     {
                         vm = new RepositoryItemViewModel(item);
                         Insert(vm);
+                        added++;
                         known[entry.Path] = vm;
                     }
 
@@ -166,8 +273,13 @@ public sealed class RepositoryService
             }
 
             Save();
+            SortGroups();
             WasRefreshed = true;
             Changed?.Invoke();
+            if (hadGames && added > 0)
+            {
+                MainWindow.Instance?.ShowToast(added == 1 ? "1 new game was found in the repository." : $"{added} new games were found in the repository.");
+            }
 
             if (_state.Settings.DownloadGameInfo)
             {
@@ -204,6 +316,7 @@ public sealed class RepositoryService
             var copy = Clone(vm.Model);
             await Task.Run(() => _state.Info.DownloadInfoAsync(copy, ct), ct);
             vm.Update(copy);
+            Place(vm);
             if (i % 10 == 9)
             {
                 Save();

@@ -40,9 +40,59 @@ public sealed class LibraryStore
 
     public RepositoryData LoadRepository()
     {
+        MoveLegacyRepository();
         var data = Load<RepositoryData>(_paths.RepositoryFile) ?? new RepositoryData();
         data.Items ??= new List<RepositoryItem>();
+
+        // Artwork is found by its file name, so the launcher's folder can be moved.
+        foreach (var item in data.Items)
+        {
+            item.CoverImage = Relocate(item.CoverImage);
+            item.HeroImage = Relocate(item.HeroImage);
+        }
+
         return data;
+    }
+
+    private string? Relocate(string? image)
+    {
+        if (string.IsNullOrEmpty(image) || File.Exists(image))
+        {
+            return image;
+        }
+
+        var here = Path.Combine(_paths.RepositoryArtDir, Path.GetFileName(image));
+        return File.Exists(here) ? here : image;
+    }
+
+    /// <summary>Earlier versions kept the repository data in the data folder: move it next to the launcher.</summary>
+    private void MoveLegacyRepository()
+    {
+        if (File.Exists(_paths.RepositoryFile) || !File.Exists(_paths.LegacyRepositoryFile)
+            || string.Equals(Path.GetFullPath(_paths.RepositoryFile), Path.GetFullPath(_paths.LegacyRepositoryFile), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(_paths.RepositoryArtDir);
+            if (Directory.Exists(_paths.LegacyRepositoryArtDir))
+            {
+                foreach (var file in Directory.EnumerateFiles(_paths.LegacyRepositoryArtDir))
+                {
+                    File.Move(file, Path.Combine(_paths.RepositoryArtDir, Path.GetFileName(file)), overwrite: true);
+                }
+
+                Directory.Delete(_paths.LegacyRepositoryArtDir, recursive: true);
+            }
+
+            File.Move(_paths.LegacyRepositoryFile, _paths.RepositoryFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Leave it where it is; the repository is read again if needed.
+        }
     }
 
     public void SaveRepository(RepositoryData data) => Save(_paths.RepositoryFile, data);

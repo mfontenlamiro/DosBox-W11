@@ -75,4 +75,28 @@ public class RepositoryTests
         var item = Assert.Single(data.Items);
         Assert.Equal(("Doom", 1993, ImportOutcome.Ready), (item.Title, item.Year, item.Outcome));
     }
+
+    [Fact]
+    public void MovesRepositoryDataFromEarlierVersionsNextToTheLauncher()
+    {
+        using var tmp = new TempDir();
+        var data = Path.Combine(tmp.Path, "data");
+        var oldArt = Path.Combine(data, "repository-art", "abc-cover.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(oldArt)!);
+        File.WriteAllText(oldArt, "png");
+        new LibraryStore(new AppPaths(data, data)).SaveRepository(new RepositoryData
+        {
+            Folder = @"D:\Games",
+            Items = { new RepositoryItem { Id = "abc", Path = @"D:\Games\Doom", Title = "Doom", CoverImage = oldArt } },
+        });
+        Assert.True(File.Exists(Path.Combine(data, "repository.json")));
+
+        var paths = new AppPaths(data, Path.Combine(tmp.Path, "app", "Repository"));
+        var item = Assert.Single(new LibraryStore(paths).LoadRepository().Items);
+
+        Assert.Equal(Path.Combine(paths.RepositoryArtDir, "abc-cover.png"), item.CoverImage);
+        Assert.True(File.Exists(item.CoverImage));
+        Assert.True(File.Exists(paths.RepositoryFile));
+        Assert.False(File.Exists(Path.Combine(data, "repository.json")));
+    }
 }

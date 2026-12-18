@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:b="clr-namespace:DosBoxW11.App.Behaviors"
     xmlns:vm="clr-namespace:DosBoxW11.App.ViewModels">
     <UserControl.Resources>
         <Style x:Key="DetailLabel" TargetType="TextBlock">
@@ -119,6 +120,7 @@
         <ScrollViewer
             x:Name="GridScroll"
             Grid.Row="1"
+            b:FastScroll.Speed="2.5"
             Grid.Column="0"
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto">
@@ -129,7 +131,7 @@
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:RepositoryItemViewModel}">
+                    <DataTemplate DataType="{x:Type vm:RepositoryGroupViewModel}">
                         <Button
                             Click="OnCardClick"
                             MouseRightButtonUp="OnCardRightClick"
@@ -151,6 +153,28 @@
                                             FontWeight="SemiBold"
                                             Foreground="White"
                                             Text="{Binding BadgeText}" />
+                                    </Border>
+                                    <Border
+                                        Margin="8"
+                                        Padding="7,3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Bottom"
+                                        Background="#D9000000"
+                                        CornerRadius="4"
+                                        ToolTip="Several versions of this game are in the repository: open it to choose one"
+                                        Visibility="{Binding HasSeveralVersions, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon
+                                                Margin="0,0,5,0"
+                                                FontSize="12"
+                                                Foreground="White"
+                                                Symbol="Copy24" />
+                                            <TextBlock
+                                                FontSize="10"
+                                                FontWeight="SemiBold"
+                                                Foreground="White"
+                                                Text="{Binding VersionCountText}" />
+                                        </StackPanel>
                                     </Border>
                                 </Grid>
                                 <TextBlock
@@ -236,34 +260,72 @@
                             Text="{Binding StatusText}"
                             TextWrapping="Wrap" />
 
-                        <WrapPanel Margin="0,14,0,0">
+                        <WrapPanel Margin="0,10,0,0" Visibility="{Binding HasInfoUrl, Converter={StaticResource BoolToVisibility}}">
                             <ui:Button
-                                Margin="0,0,8,8"
-                                Appearance="Primary"
-                                Click="OnAdd"
-                                Content="{Binding AddButtonText}"
-                                Icon="{ui:SymbolIcon Add24}"
-                                ToolTip="Opens the Add game window: there you can also copy the game into your games folder"
-                                Visibility="{Binding CanAdd, Converter={StaticResource BoolToVisibility}}" />
-                            <ui:Button
-                                Margin="0,0,8,8"
-                                Appearance="Primary"
-                                Click="OnShowInLibrary"
-                                Content="Show in library"
-                                Icon="{ui:SymbolIcon Library24}"
-                                Visibility="{Binding InLibrary, Converter={StaticResource BoolToVisibility}}" />
-                            <ui:Button
-                                Margin="0,0,8,8"
-                                Click="OnOpenLocation"
-                                Content="Open location"
-                                Icon="{ui:SymbolIcon FolderOpen24}" />
-                            <ui:Button
-                                Margin="0,0,8,8"
+                                Margin="0,0,8,0"
                                 Click="OnMoreInfo"
                                 Content="More info"
-                                Icon="{ui:SymbolIcon Open24}"
-                                Visibility="{Binding HasInfoUrl, Converter={StaticResource BoolToVisibility}}" />
+                                Icon="{ui:SymbolIcon Open24}" />
                         </WrapPanel>
+
+                        <!--  Versions: one row per copy of the game, each with its own buttons  -->
+                        <TextBlock
+                            Margin="0,16,0,8"
+                            FontSize="15"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                            Text="{Binding VersionsTitle}" />
+                        <ItemsControl ItemsSource="{Binding Versions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:RepositoryItemViewModel}">
+                                    <Border
+                                        Margin="0,0,0,8"
+                                        Padding="12,10"
+                                        Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6">
+                                        <StackPanel>
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                Text="{Binding VersionName}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Margin="0,2,0,0"
+                                                FontSize="12"
+                                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                Text="{Binding VersionDetails}"
+                                                TextWrapping="Wrap"
+                                                ToolTip="{Binding StatusText}" />
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <ui:Button
+                                                    Margin="0,0,6,0"
+                                                    Appearance="Primary"
+                                                    Click="OnAddVersion"
+                                                    Content="{Binding AddShortText}"
+                                                    Icon="{ui:SymbolIcon Add24}"
+                                                    Tag="{Binding}"
+                                                    ToolTip="Opens the Add game window: there you can also copy the game into your games folder"
+                                                    Visibility="{Binding CanAdd, Converter={StaticResource BoolToVisibility}}" />
+                                                <ui:Button
+                                                    Margin="0,0,6,0"
+                                                    Click="OnShowVersionInLibrary"
+                                                    Content="Show in library"
+                                                    Icon="{ui:SymbolIcon Library24}"
+                                                    Tag="{Binding}"
+                                                    Visibility="{Binding InLibrary, Converter={StaticResource BoolToVisibility}}" />
+                                                <ui:Button
+                                                    Click="OnOpenVersion"
+                                                    Icon="{ui:SymbolIcon FolderOpen24}"
+                                                    Tag="{Binding}"
+                                                    ToolTip="Open location" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
                         <TextBlock
                             Margin="0,10,0,6"
@@ -293,9 +355,6 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Style="{StaticResource DetailLabel}" Text="Year" />
                             <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding YearText}" />
@@ -305,12 +364,6 @@
                             <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding DeveloperText}" />
                             <TextBlock Grid.Row="3" Style="{StaticResource DetailLabel}" Text="Publisher" />
                             <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding PublisherText}" />
-                            <TextBlock Grid.Row="4" Style="{StaticResource DetailLabel}" Text="Type" />
-                            <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding KindText}" />
-                            <TextBlock Grid.Row="5" Style="{StaticResource DetailLabel}" Text="Size" />
-                            <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding SizeText}" />
-                            <TextBlock Grid.Row="6" Style="{StaticResource DetailLabel}" Text="Location" />
-                            <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Model.Path}" />
                         </Grid>
                     </StackPanel>
                 </StackPanel>

@@ -120,6 +120,54 @@ public sealed class GameViewModel : ObservableObject
 
     public string StatusText => IsRunning ? "Playing now" : IsInstalled ? "Ready to play" : IsWindowsGame ? "Windows game (not DOS)" : ManualInstallNeeded ? "Manual install needed" : "Needs installing";
 
+    /// <summary>"1994 · Strategy" for the game list (the developer when there is no genre).</summary>
+    public string ListDetails
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Model.Year is { } y)
+            {
+                parts.Add(y.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            var kind = !string.IsNullOrWhiteSpace(Model.Genre) ? Model.Genre : Model.Developer;
+            if (!string.IsNullOrWhiteSpace(kind))
+            {
+                parts.Add(kind!);
+            }
+
+            return parts.Count == 0 ? StatusText : string.Join("  ·  ", parts);
+        }
+    }
+
+    /// <summary>Icon for the game's state in the game list: play (ready), wrench (to install), window (Windows game).</summary>
+    public Wpf.Ui.Controls.SymbolRegular StatusSymbol =>
+        IsRunning ? Wpf.Ui.Controls.SymbolRegular.Play24
+        : IsInstalled ? Wpf.Ui.Controls.SymbolRegular.PlayCircle24
+        : IsWindowsGame ? Wpf.Ui.Controls.SymbolRegular.Window24
+        : Wpf.Ui.Controls.SymbolRegular.Wrench24;
+
+    public Brush StatusBrush =>
+        IsRunning ? RunningBrush
+        : IsInstalled ? ReadyBrush
+        : IsWindowsGame ? WindowsBrush
+        : ManualInstallNeeded ? ManualBrush
+        : InstallBrush;
+
+    private static readonly Brush ReadyBrush = Frozen(Color.FromRgb(0x2E, 0xA0, 0x43));
+    private static readonly Brush RunningBrush = Frozen(Color.FromRgb(0x3F, 0xB9, 0x50));
+    private static readonly Brush InstallBrush = Frozen(Color.FromRgb(0xD9, 0x77, 0x06));
+    private static readonly Brush ManualBrush = Frozen(Color.FromRgb(0xE0, 0x4F, 0x3A));
+    private static readonly Brush WindowsBrush = Frozen(Color.FromRgb(0x8B, 0x94, 0x9E));
+
+    private static Brush Frozen(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
     public bool CanTryAutoInstall => NeedsInstall && !Model.IsWindowsGame;
 
     public string AutoInstallButtonText => Model.AutoInstallFailed ? "Try automatic install again" : "Try automatic install";
@@ -177,6 +225,8 @@ public sealed class GameViewModel : ObservableObject
             if (Set(ref _isRunning, value))
             {
                 OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(StatusSymbol));
+                OnPropertyChanged(nameof(StatusBrush));
                 OnPropertyChanged(nameof(PrimaryActionText));
             }
         }

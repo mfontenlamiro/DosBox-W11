@@ -136,6 +136,24 @@ public sealed class RepositoryItemViewModel : ObservableObject
         _ => $"{Model.Size / (1024.0 * 1024 * 1024):0.00} GB",
     };
 
+    /// <summary>The file or folder name: what tells the versions of a game apart.</summary>
+    public string VersionName => Path.GetFileName(Model.Path.TrimEnd('\\', '/'));
+
+    /// <summary>"ZIP archive · 12.3 MB · Ready to play".</summary>
+    public string VersionDetails => $"{KindText}  ·  {SizeText}  ·  {ShortStatus}";
+
+    private string ShortStatus => InLibrary
+        ? "In your library"
+        : Model.Outcome switch
+        {
+            ImportOutcome.Ready => "Ready to play",
+            ImportOutcome.NeedsInstall => "Needs installing",
+            ImportOutcome.WindowsOnly => "Windows game",
+            _ => "Can't be added",
+        };
+
+    public string AddShortText => NeedsInstall ? "Install" : "Add";
+
     public string YearText => Model.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—";
 
     public string GenreText => Model.Genre ?? "—";
