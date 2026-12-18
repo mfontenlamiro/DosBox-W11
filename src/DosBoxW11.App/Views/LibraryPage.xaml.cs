@@ -27,6 +27,7 @@ public partial class LibraryPage : UserControl
         _sidebarView.IsLiveSorting = true;
         _sidebarView.LiveSortingProperties.Add(nameof(GameViewModel.Title));
         GameList.ItemsSource = _sidebarView;
+        SidebarColumn.Width = new GridLength(Math.Clamp(AppState.Current.Settings.SidebarWidth, SidebarColumn.MinWidth, SidebarColumn.MaxWidth));
 
         _gridView = new ListCollectionView(games) { Filter = Matches };
         GameGrid.ItemsSource = _gridView;
@@ -313,7 +314,6 @@ public partial class LibraryPage : UserControl
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Remove from library…", SymbolRegular.Delete24, async () => await GameActions.RemoveAsync(owner, game)));
-        menu.Items.Add(Item("Delete several games…", SymbolRegular.DeleteLines20, () => MainWindow.Instance?.LibraryPage.StartDeleteMode(game)));
         return menu;
     }
 
@@ -376,6 +376,19 @@ public partial class LibraryPage : UserControl
     }
 
     private void OnStartDelete(object sender, RoutedEventArgs e) => StartDeleteMode();
+
+    private void OnSidebarResized(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        AppState.Current.Settings.SidebarWidth = Math.Round(SidebarColumn.ActualWidth);
+        AppState.Current.SaveSettings();
+    }
+
+    private void OnSidebarReset(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        SidebarColumn.Width = new GridLength(Core.Models.AppSettings.DefaultSidebarWidth);
+        AppState.Current.Settings.SidebarWidth = Core.Models.AppSettings.DefaultSidebarWidth;
+        AppState.Current.SaveSettings();
+    }
 
     private void OnCancelDelete(object sender, RoutedEventArgs e) => StopDeleteMode();
 

@@ -19,7 +19,9 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   its game folder or installation files folder, change settings, mark it as a favourite, identify it,
   create a desktop shortcut or remove it. Removing keeps the files on disk unless you tick "Also delete
   the game's files from disk" (sent to the Recycle Bin); folders and images other games use are never deleted.
-- **Delete games** (below the game list on the left, or "Delete several games…" in the right-click menu)
+- The game list on the left can be made wider or narrower by dragging its edge (double-click the edge to
+  reset); the width is remembered.
+- **Delete games** (below the game list on the left)
   shows tick boxes next to every game in the list. Tick games (search and the filter help, "All" ticks the
   games shown), then click **Delete N games**. Deleting their files is again opt-in and asked once more
   with the list of paths.

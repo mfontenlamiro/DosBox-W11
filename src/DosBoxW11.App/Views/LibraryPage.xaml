@@ -7,9 +7,53 @@
     xmlns:vm="clr-namespace:DosBoxW11.App.ViewModels">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="290" />
+            <ColumnDefinition
+                x:Name="SidebarColumn"
+                Width="290"
+                MinWidth="220"
+                MaxWidth="900" />
+            <ColumnDefinition Width="12" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
+
+        <!--  Drag to make the game list wider or narrower  -->
+        <GridSplitter
+            Grid.Column="1"
+            Width="12"
+            Margin="0,0,0,12"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            Background="Transparent"
+            Cursor="SizeWE"
+            DragCompleted="OnSidebarResized"
+            MouseDoubleClick="OnSidebarReset"
+            ResizeBehavior="PreviousAndNext"
+            ResizeDirection="Columns"
+            ToolTip="Drag to resize the game list (double-click to reset)">
+            <GridSplitter.Template>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border Background="Transparent">
+                        <Border
+                            x:Name="Grip"
+                            Width="4"
+                            Height="48"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource TextFillColorTertiaryBrush}"
+                            CornerRadius="2"
+                            Opacity="0.35" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Grip" Property="Opacity" Value="0.9" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Grip" Property="Opacity" Value="1" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </GridSplitter.Template>
+        </GridSplitter>
 
         <!--  ===== Sidebar ===== -->
         <Border
@@ -171,7 +215,7 @@
         </Border>
 
         <!--  ===== Main content ===== -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="2">
             <!--  Home: shelves and the full grid  -->
             <ScrollViewer
                 x:Name="HomeView"
