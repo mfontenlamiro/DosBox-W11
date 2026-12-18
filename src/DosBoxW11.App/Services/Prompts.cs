@@ -11,8 +11,8 @@ public static class Prompts
     public const string ImageFilter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|All files|*.*";
 
     public const string GameFileFilter =
-        "Games (ZIP, CD and floppy images)|*.zip;*.iso;*.cue;*.bin;*.img;*.ima;*.vfd;*.ins;*.gog;*.chd;*.mdf;*.exe;*.com;*.bat|" +
-        "ZIP archives|*.zip|CD images|*.iso;*.cue;*.bin;*.img;*.ins;*.chd;*.mdf|Floppy images|*.img;*.ima;*.vfd;*.flp|DOS programs|*.exe;*.com;*.bat|All files|*.*";
+        "Games (ZIP, 7z, CD and floppy images)|*.zip;*.7z;*.iso;*.cue;*.bin;*.img;*.ima;*.vfd;*.ins;*.gog;*.chd;*.mdf;*.exe;*.com;*.bat|" +
+        "Archives (ZIP, 7z)|*.zip;*.7z|CD images|*.iso;*.cue;*.bin;*.img;*.ins;*.chd;*.mdf|Floppy images|*.img;*.ima;*.vfd;*.flp|DOS programs|*.exe;*.com;*.bat|All files|*.*";
 
     public static async Task<bool> ConfirmAsync(string title, string message, string confirmText = "OK", bool danger = false)
     {

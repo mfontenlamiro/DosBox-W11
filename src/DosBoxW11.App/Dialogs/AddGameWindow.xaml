@@ -189,7 +189,7 @@
                         Margin="0,0,0,8"
                         IsClosable="False"
                         IsOpen="False"
-                        Message="This folder has no .exe, .com or .bat file. If it holds several games, add each game's own folder instead. If the game is in a ZIP or a CD image, add that file."
+                        Message="This folder has no .exe, .com or .bat file. If it holds several games, add each game's own folder instead. If the game is in a ZIP or 7z archive or a CD image, add that file."
                         Severity="Warning" />
                     <TextBlock Style="{StaticResource FieldLabel}" Text="Program that starts the game" />
                     <ComboBox x:Name="GameExeBox" ItemTemplate="{StaticResource ExeItemTemplate}" />

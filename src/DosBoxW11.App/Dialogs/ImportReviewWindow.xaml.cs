@@ -55,7 +55,7 @@ public sealed class ImportReviewItem : INotifyPropertyChanged
 
     public CollectionEntry Entry { get; }
 
-    /// <summary>The analysis to reuse when adding (ZIP archives are analysed again after extracting).</summary>
+    /// <summary>The analysis to reuse when adding (ZIP and 7z archives are analysed again after extracting).</summary>
     public ImportAnalysis? Analysis { get; }
 
     public IdentifyResult Identity { get; }
@@ -167,7 +167,7 @@ public partial class ImportReviewWindow : FluentWindow
             AutoInstallHelp.Text = "Automatic installs need DOSBox Staging (Settings → DOSBox engine). These games will be marked as needing installation.";
         }
 
-        FolderText.Text = $"Games that are ready to play stay where they are; nothing is copied or moved. Installs and ZIP archives go to {gamesFolder} (change this in Settings → Library → Games folder).";
+        FolderText.Text = $"Games that are ready to play stay where they are; nothing is copied or moved. Installs and archives (ZIP, 7z) go to {gamesFolder} (change this in Settings → Library → Games folder).";
 
         _view = new ListCollectionView(items.ToList()) { Filter = Matches };
         GameList.ItemsSource = _view;

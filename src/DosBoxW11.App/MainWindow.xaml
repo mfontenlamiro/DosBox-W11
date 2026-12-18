@@ -104,7 +104,7 @@
                     Click="OnAddFile"
                     Content="Add game"
                     Icon="{ui:SymbolIcon Add24}"
-                    ToolTip="Add a ZIP archive, CD image (ISO, CUE/BIN) or floppy image" />
+                    ToolTip="Add a ZIP or 7z archive, CD image (ISO, CUE/BIN) or floppy image" />
             </StackPanel>
         </Grid>
 
@@ -193,7 +193,7 @@
                 <TextBlock
                     HorizontalAlignment="Center"
                     Foreground="#CCFFFFFF"
-                    Text="Game folders, ZIP archives, CD images (ISO, CUE/BIN) and floppy images" />
+                    Text="Game folders, ZIP and 7z archives, CD images (ISO, CUE/BIN) and floppy images" />
             </StackPanel>
         </Border>
 

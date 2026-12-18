@@ -280,7 +280,7 @@
                             MaxWidth="520"
                             HorizontalAlignment="Center"
                             Style="{StaticResource Caption}"
-                            Text="Have a folder full of games? Click Add folder of games and they are all added at once. You can also drag game folders, ZIP archives, CD images (ISO, CUE/BIN) or floppy images onto this window. Installed games are ready to play right away; installers and CDs are installed for you — no DOS commands needed."
+                            Text="Have a folder full of games? Click Add folder of games and they are all added at once. You can also drag game folders, ZIP or 7z archives, CD images (ISO, CUE/BIN) or floppy images onto this window. Installed games are ready to play right away; installers and CDs are installed for you — no DOS commands needed."
                             TextAlignment="Center" />
                         <StackPanel
                             Margin="0,20,0,0"

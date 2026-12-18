@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using DosBoxW11.Core.Models;
 using DosBoxW11.Core.Util;
 
@@ -83,7 +82,7 @@ public static class GameImporter
         }
 
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext == ".zip")
+        if (GameArchive.IsGameArchive(path))
         {
             return SourceKind.Archive;
         }
@@ -167,7 +166,7 @@ public static class GameImporter
     }
 
     /// <summary>
-    /// Predicts what a ZIP archive holds from its file list, without extracting it. Used to preview a
+    /// Predicts what a game archive (ZIP or 7z) holds from its file list, without extracting it. Used to preview a
     /// folder of games; the archive is extracted and analysed properly when the game is added.
     /// </summary>
     public static ImportAnalysis AnalyzeArchive(string zipPath)
@@ -179,15 +178,14 @@ public static class GameImporter
             SuggestedTitle = DosPath.ToTitle(Path.GetFileNameWithoutExtension(zipPath)),
         };
 
-        using var archive = ZipFile.OpenRead(zipPath);
-        var entries = archive.Entries.Where(e => !e.FullName.EndsWith('/') && !e.FullName.EndsWith('\\')).ToList();
-        var prefix = CommonTopFolder(entries.Select(e => e.FullName));
+        var entries = GameArchive.List(zipPath).Where(e => !e.IsFolder).ToList();
+        var prefix = CommonTopFolder(entries.Select(e => e.Name));
         var files = new List<MediaFile>();
         var installArchives = false;
         var diskFolders = false;
         foreach (var e in entries)
         {
-            var name = e.FullName.Replace('\\', '/');
+            var name = e.Name;
             if (prefix is not null)
             {
                 name = name[prefix.Length..];
@@ -197,12 +195,12 @@ public static class GameImporter
             var depth = name.Count(c => c == '/');
             if (depth <= 4 && ExecutableScanner.IsExecutable(name))
             {
-                files.Add(new MediaFile(rel, e.Length));
+                files.Add(new MediaFile(rel, e.Size));
             }
 
             if (depth <= 3 && (ExecutableScanner.IsExecutable(name) || DiscImageReader.IsFloppyImage(name)))
             {
-                a.ArchiveFiles.Add(new Metadata.HostFile(rel, e.Length, null, e.Crc32));
+                a.ArchiveFiles.Add(new Metadata.HostFile(rel, e.Size, null, e.Crc));
             }
 
             installArchives |= InstallArchiveExtensions.Contains(Path.GetExtension(name).ToLowerInvariant());
@@ -380,50 +378,35 @@ public static class GameImporter
         return (ExecutableScanner.BestGame(all), ExecutableScanner.BestSetup(all), all);
     }
 
-    /// <summary>Extracts a ZIP archive into <paramref name="destination"/>, flattening a single top-level folder.</summary>
+    /// <summary>Extracts a game archive (ZIP or 7z) into <paramref name="destination"/>, flattening a single top-level folder.</summary>
     public static async Task<string> ExtractArchiveAsync(string zipPath, string destination, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(destination);
         await Task.Run(
             () =>
             {
-                using var archive = ZipFile.OpenRead(zipPath);
-                var entries = archive.Entries.ToList();
-                var prefix = CommonTopFolder(entries.Select(e => e.FullName));
+                var prefix = CommonTopFolder(GameArchive.List(zipPath).Select(e => e.Name));
                 var destRoot = Path.GetFullPath(destination);
-                for (var i = 0; i < entries.Count; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var entry = entries[i];
-                    var name = entry.FullName.Replace('\\', '/');
-                    if (prefix is not null)
+                GameArchive.Extract(
+                    zipPath,
+                    name =>
                     {
-                        name = name[prefix.Length..];
-                    }
+                        if (prefix is not null)
+                        {
+                            name = name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : name;
+                        }
 
-                    if (string.IsNullOrEmpty(name))
-                    {
-                        continue;
-                    }
+                        if (string.IsNullOrEmpty(name))
+                        {
+                            return null;
+                        }
 
-                    var target = Path.GetFullPath(Path.Combine(destRoot, name));
-                    if (!target.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue; // zip-slip protection
-                    }
-
-                    if (name.EndsWith('/'))
-                    {
-                        Directory.CreateDirectory(target);
-                    }
-                    else
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        entry.ExtractToFile(target, overwrite: true);
-                    }
-
-                    progress?.Report((i + 1) / (double)entries.Count);
-                }
+                        var target = Path.GetFullPath(Path.Combine(destRoot, name));
+                        var inside = target.StartsWith(destRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                        return inside ? target : null; // zip-slip protection
+                    },
+                    progress,
+                    cancellationToken);
             },
             cancellationToken).ConfigureAwait(false);
 

@@ -70,7 +70,7 @@ public static class CollectionScanner
         }
     }
 
-    /// <summary>ZIP archives, CD images and floppy sets lying directly in a folder of games.</summary>
+    /// <summary>ZIP and 7z archives, CD images and floppy sets lying directly in a folder of games.</summary>
     private static void AddLooseFiles(string dir, List<CollectionEntry> result)
     {
         var files = SafeFiles(dir).OrderBy(f => f, NaturalStringComparer.Instance).ToList();
@@ -83,7 +83,7 @@ public static class CollectionScanner
         foreach (var file in files)
         {
             var ext = Path.GetExtension(file).ToLowerInvariant();
-            if (ext == ".zip")
+            if (GameArchive.IsGameArchive(file))
             {
                 result.Add(new CollectionEntry(file, SourceKind.Archive));
             }
@@ -127,7 +127,7 @@ public static class CollectionScanner
         // Loose disc images or archives next to program folders: treat as a collection.
         if (withPrograms.Count == 1)
         {
-            return !files.Any(f => Path.GetExtension(f).Equals(".zip", StringComparison.OrdinalIgnoreCase));
+            return !files.Any(GameArchive.IsGameArchive);
         }
 
         return withPrograms.All(d => PartNames.Contains(Path.GetFileName(d)));

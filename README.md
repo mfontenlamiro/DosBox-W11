@@ -29,13 +29,15 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 
 **Adding games** (Add folder of games, Add folder, Add game, or drag and drop onto the window)
 - Folders of games: choose a folder such as `D:\Games` and every game in it is found and added
-  at once (game folders, category sub-folders, ZIPs, CD images and floppy sets). Before anything is
+  at once (game folders, category sub-folders, ZIP and 7z archives, CD images and floppy sets). Before anything is
   added, a list shows every game found, its recognised name and what will happen to it: **Ready to
   play**, **Needs installing** or **Can't be added**. Untick games you don't want. A spinning indicator
   at the top of the window shows what the launcher is doing, with a button to stop.
 - Game folders: the launcher finds the main program, the sound setup program and the installer
   automatically. It ranks candidates and recognises launcher `.bat` files, so you can override its choice.
-- `.zip` archives: extracted into your games folder.
+- `.zip` and `.7z` archives: extracted into your games folder. 7z archives with any of the usual
+  compression methods (LZMA, LZMA2, BCJ/BCJ2, PPMd, BZip2, Deflate) work; password-protected ones
+  must be extracted with 7-Zip first.
 - CD images (`.iso`, `.cue/.bin`, GOG `.ins/.gog`): read without mounting them, to find the installer.
 - Floppy images (`.img`, `.ima`, `.vfd`): multi-disk sets (`Disk 1`, `Disk 2`, …) are grouped together.
 - GOG.com DOS games: their `goggame-*.info` and `dosbox*.conf` files are imported, including mounts
@@ -135,7 +137,7 @@ dotnet run --project src\DosBoxW11.App
 
 1. On first start, if no DOSBox is found, click **Download DOSBox Staging** on the banner, or pick
    an existing `dosbox.exe` in **Settings**.
-2. Click **Add folder** or **Add game**, or drop folders, zips, ISOs or floppy images onto the window.
+2. Click **Add folder** or **Add game**, or drop folders, ZIP or 7z archives, ISOs or floppy images onto the window.
 3. Check the detected title, program and cover, and choose **Ready to play** or **Needs installing**.
    You can also copy the game into your games folder.
 4. Press **PLAY** or **INSTALL**.

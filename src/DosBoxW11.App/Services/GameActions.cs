@@ -58,7 +58,7 @@ public static class GameActions
         if (fresh.Count == 0)
         {
             await Prompts.InfoAsync("No new games found", entries.Count == 0
-                ? $"No DOS games were found in '{folder}'. Games are recognised by their programs (.exe, .com, .bat), ZIP archives, CD images and floppy images."
+                ? $"No DOS games were found in '{folder}'. Games are recognised by their programs (.exe, .com, .bat), ZIP and 7z archives, CD images and floppy images."
                 : $"All {entries.Count} games in '{folder}' are already in your library.");
             return;
         }
@@ -147,7 +147,7 @@ public static class GameActions
                     cancelled = true;
                     break;
                 }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or GameArchiveException)
                 {
                     TryDeleteFolder(extracted);
                     skipped.Add($"{item.Title} ({ex.Message})");
@@ -237,7 +237,7 @@ public static class GameActions
 
     public static async Task AddFilesAsync(Window owner)
     {
-        var files = Prompts.PickFiles(owner, "Choose a game (ZIP, CD image or floppy image)", Prompts.GameFileFilter, multiple: true);
+        var files = Prompts.PickFiles(owner, "Choose a game (ZIP or 7z archive, CD image or floppy image)", Prompts.GameFileFilter, multiple: true);
         if (files.Length > 0)
         {
             await AddPathsAsync(owner, files);
@@ -348,7 +348,7 @@ public static class GameActions
             TryDeleteFolder(extractedTo);
             return null;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or GameArchiveException)
         {
             TryDeleteFolder(extractedTo);
             await Prompts.InfoAsync("Could not read the game", ex.Message);

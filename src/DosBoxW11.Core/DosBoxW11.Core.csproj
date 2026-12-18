@@ -11,4 +11,8 @@
     <InternalsVisibleTo Include="DosBoxW11.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="SharpCompress" Version="1.0.0" />
+  </ItemGroup>
+
 </Project>
