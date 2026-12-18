@@ -33,7 +33,7 @@ public static class GameIdentifier
             a.SuggestedTitle,
             ProgramName(a.SuggestedGame?.RelativePath),
         };
-        return db.Identify(files, WithoutDates(hints));
+        return db.Identify(files, WithoutDates(hints), year: YearOf(hints));
     }
 
     /// <summary>Identifies a game already in the library.</summary>
@@ -60,7 +60,7 @@ public static class GameIdentifier
             string.IsNullOrEmpty(game.GameFolder) ? null : Path.GetFileName(game.GameFolder.TrimEnd('\\', '/')),
             ProgramName(game.Executable),
         };
-        return db.Identify(files, WithoutDates(hints));
+        return db.Identify(files, WithoutDates(hints), year: YearOf(hints) ?? game.Year);
     }
 
     /// <summary>Copies the database information into the game.</summary>
@@ -109,15 +109,19 @@ public static class GameIdentifier
         }
     }
 
+    /// <summary>The release year written in one of the names ("Captive (1990)(Mindscape)" → 1990).</summary>
+    private static int? YearOf(List<string?> hints) =>
+        hints.Select(h => h is null ? null : Util.DosPath.ParseReleaseName(h).Year).FirstOrDefault(y => y is not null);
+
     /// <summary>Adds each name without a trailing release date ("Doom (December 10, 1993)" → "Doom").</summary>
     private static List<string?> WithoutDates(List<string?> hints)
     {
         var result = new List<string?>(hints);
         foreach (var h in hints)
         {
-            if (h is not null && Util.DosPath.SplitYear(h) is { Year: not null } split)
+            if (h is not null && Util.DosPath.ParseReleaseName(h) is { HasDate: true } split)
             {
-                result.Add(split.Name);
+                result.Add(split.Title);
             }
         }
 

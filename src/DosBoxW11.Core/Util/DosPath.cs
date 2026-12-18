@@ -8,21 +8,73 @@ public static class DosPath
 {
     private const string AllowedSpecial = "!#$%&'()-@^_`{}~";
 
-    /// <summary>A release date at the end of a name: "(1996)", "(March 1994)", "(January 29, 1996)".</summary>
-    private static readonly Regex TrailingDate = new(
-        @"\s*[\(\[]\s*(?:[A-Za-z]+\.?\s+)?(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?((?:19|20)\d{2})\s*[\)\]]\s*$",
+    /// <summary>
+    /// A release name as game collections write it (TOSEC style): the title, then the date in brackets, then
+    /// more bracketed tags: "Captive (1990)(Mindscape Inc)", "Castles (1991)(Interplay)(Rev)[cr]".
+    /// </summary>
+    private static readonly Regex ReleaseTags = new(
+        @"^(?<title>.*?)\s*\(\s*(?:[A-Za-z]+\.?\s+)?(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(?<year>(?:19|20)[\dxX]{2})(?:-[\dxX]{2}(?:-[\dxX]{2})?)?\s*\)(?<tags>(?:\s*(?:\([^()]*\)|\[[^\[\]]*\]))*)\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    /// <summary>Splits a release date off the end of a name ("Doom (December 10, 1993)" → "Doom", 1993).</summary>
-    public static (string Name, int? Year) SplitYear(string name)
+    private static readonly Regex Tag = new(@"\(([^()]*)\)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>A version at the end of a title: "Doom v1.9", "Elite Plus v1.1a".</summary>
+    private static readonly Regex TrailingVersion = new(
+        @"\s+v\d+(?:\.\d+)*[a-z]?$", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>"Bard's Tale, The" → "The Bard's Tale".</summary>
+    private static readonly Regex ArticleSuffix = new(
+        @"^(.*?), (The|A|An)((?:\s*[:\-–].*)?)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>Bracketed tags that describe the copy, not who made it.</summary>
+    private static readonly Regex NotAPublisher = new(
+        @"^(?:-|rev\b.*|v\d.*|disk.*|disc.*|cd.*|side.*|part.*|demo.*|beta.*|alpha.*|proto.*|shareware.*|freeware.*|cracked.*|[a-z]{2}(?:-[a-z]{2})*|[a-z]{2,3}(?:,[a-z]{2,3})*|\d+\s*(?:mb|kb).*|\d+(?:\.\d+)?)$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Splits a release name into the game's title, year and publisher:
+    /// "Captive (1990)(Mindscape Inc)" → ("Captive", 1990, "Mindscape Inc");
+    /// "Doom (December 10, 1993)" → ("Doom", 1993, null). Names without a date are returned as they are.
+    /// </summary>
+    public static ReleaseName ParseReleaseName(string name)
     {
-        var m = TrailingDate.Match(name);
-        if (!m.Success || m.Index == 0)
+        var trimmed = name.Trim();
+        var m = ReleaseTags.Match(trimmed);
+        if (!m.Success || m.Groups["title"].Length == 0)
         {
-            return (name, null);
+            return new ReleaseName(trimmed, null, null, false);
         }
 
-        return (name[..m.Index].TrimEnd(), int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+        var title = TrailingVersion.Replace(m.Groups["title"].Value.Trim(), string.Empty);
+        var article = ArticleSuffix.Match(title);
+        if (article.Success)
+        {
+            title = $"{article.Groups[2].Value} {article.Groups[1].Value}{article.Groups[3].Value}";
+        }
+
+        var yearText = m.Groups["year"].Value;
+        int? year = yearText.Any(c => c is 'x' or 'X') ? null : int.Parse(yearText, System.Globalization.CultureInfo.InvariantCulture);
+
+        // The publisher is the first bracketed tag after the date, unless it is a disk number, a language…
+        string? publisher = null;
+        var first = Tag.Match(m.Groups["tags"].Value);
+        if (first.Success && m.Groups["tags"].Value.TrimStart().StartsWith('('))
+        {
+            var p = first.Groups[1].Value.Trim();
+            if (p.Length > 1 && !NotAPublisher.IsMatch(p))
+            {
+                publisher = p;
+            }
+        }
+
+        return new ReleaseName(title, year, publisher, true);
+    }
+
+    /// <summary>Splits a release date off a name ("Doom (December 10, 1993)" → "Doom", 1993; "Captive (1990)(Mindscape)" → "Captive", 1990).</summary>
+    public static (string Name, int? Year) SplitYear(string name)
+    {
+        var r = ParseReleaseName(name);
+        return r.HasDate ? (r.Title, r.Year) : (name, null);
     }
 
     /// <summary>True if <paramref name="name"/> is a valid DOS 8.3 name that DOS programs can address directly.</summary>
@@ -87,17 +139,22 @@ public static class DosPath
     public static string ToTitle(string name)
     {
         var raw = Path.GetFileNameWithoutExtension(name);
-        if (string.IsNullOrWhiteSpace(raw) || SplitYear(name).Year is not null)
+        if (string.IsNullOrWhiteSpace(raw) || ParseReleaseName(name).HasDate)
         {
-            raw = name;
+            raw = name; // "A.G.E. (1991)(Coktel Vision)" has no file extension
         }
 
-        raw = SplitYear(raw).Name;
+        raw = ParseReleaseName(raw).Title;
 
         var sb = new StringBuilder(raw.Length);
-        foreach (var c in raw)
+        for (var i = 0; i < raw.Length; i++)
         {
-            sb.Append(c is '_' or '-' or '.' ? ' ' : c);
+            var c = raw[i];
+
+            // "monkey.island" → "monkey island", but abbreviations stay: "A.G.E.", "Mr. Blobby".
+            var dotBetweenWords = c == '.' && i >= 2 && i + 1 < raw.Length
+                && char.IsLetterOrDigit(raw[i - 1]) && char.IsLetterOrDigit(raw[i - 2]) && char.IsLetterOrDigit(raw[i + 1]);
+            sb.Append(c is '_' or '-' || dotBetweenWords ? ' ' : c);
         }
 
         var words = sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -109,6 +166,11 @@ public static class DosPath
         {
             var w = words[i];
             var uniformCase = w.All(ch => !char.IsLetter(ch) || char.IsUpper(ch)) || w.All(ch => !char.IsLetter(ch) || char.IsLower(ch));
+            if (w.Length > 2 && w[..^1].Contains('.'))
+            {
+                continue; // an abbreviation such as "A.G.E." is kept as written
+            }
+
             if (i > 0 && IsRomanNumeral(w) && uniformCase)
             {
                 words[i] = w.ToUpperInvariant();
@@ -152,3 +214,6 @@ public static class DosPath
         return candidate;
     }
 }
+
+/// <summary>A game's name split into its parts. <see cref="HasDate"/> is true when the name had a release date.</summary>
+public sealed record ReleaseName(string Title, int? Year, string? Publisher, bool HasDate);

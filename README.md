@@ -33,6 +33,11 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   added, a list shows every game found, its recognised name and what will happen to it: **Ready to
   play**, **Needs installing** or **Can't be added**. Untick games you don't want. A spinning indicator
   at the top of the window shows what the launcher is doing, with a button to stop.
+- Names as game collections write them are understood: `Captive (1990)(Mindscape Inc)` is added as
+  **Captive**, 1990, published by Mindscape Inc, and looked up by that name (extra tags such as
+  `(Rev)`, `(Disk 1 of 2)` or `[cr]`, versions like `v1.9` and `Bard's Tale, The` are handled too).
+  The year in the name helps pick the right game (`Cadaver (1990)` rather than `Cadaver: The Payoff`).
+  Games added by earlier versions with such names are cleaned up and looked up again.
 - Game folders: the launcher finds the main program, the sound setup program and the installer
   automatically. It ranks candidates and recognises launcher `.bat` files, so you can override its choice.
 - `.zip` and `.7z` archives: extracted into your games folder. 7z archives with any of the usual

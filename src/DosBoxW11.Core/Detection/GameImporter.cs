@@ -292,6 +292,19 @@ public static class GameImporter
             SetupExecutable = setupExecutable,
         };
 
+        // "Captive (1990)(Mindscape Inc)": keep the year and publisher the name gives.
+        var sourceName = a.Kind == SourceKind.Folder
+            ? Path.GetFileName(a.SourcePath.TrimEnd('\\', '/'))
+            : StripDiskSuffix(Path.GetFileNameWithoutExtension(a.SourcePath));
+        var release = DosPath.ParseReleaseName(sourceName);
+        if (!release.HasDate && Path.GetExtension(a.SourcePath).Length > 0)
+        {
+            release = DosPath.ParseReleaseName(Path.GetFileName(a.SourcePath)); // "A.G.E. (1991)(Coktel Vision)"
+        }
+
+        game.Year ??= release.Year;
+        game.Publisher ??= release.Publisher;
+
         switch (a.Kind)
         {
             case SourceKind.CdImage:
@@ -369,6 +382,24 @@ public static class GameImporter
         }
 
         return game;
+    }
+
+    /// <summary>
+    /// Cleans up the title of a game added with its full release name ("Captive (1990)(Mindscape Inc)" →
+    /// "Captive", 1990, Mindscape Inc). Returns true if the game changed and should be looked up again.
+    /// </summary>
+    public static bool CleanReleaseName(Game game)
+    {
+        var release = DosPath.ParseReleaseName(game.Title);
+        if (!release.HasDate)
+        {
+            return false;
+        }
+
+        game.Title = DosPath.ToTitle(game.Title);
+        game.Year ??= release.Year;
+        game.Publisher ??= release.Publisher;
+        return true;
     }
 
     /// <summary>After an installation finished, finds the installed game in the game folder.</summary>

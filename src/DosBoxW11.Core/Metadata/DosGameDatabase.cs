@@ -330,7 +330,8 @@ public sealed partial class DosGameDatabase
     /// Identifies a game from its files and the names it is known by (folder name, program name, title).
     /// Matching file contents are decisive; otherwise names are compared with the database titles.
     /// </summary>
-    public IdentifyResult Identify(IEnumerable<HostFile> files, IEnumerable<string?> nameHints, int maxResults = 10)
+    /// <param name="year">The release year the game's name gives, if any: games of that year are preferred.</param>
+    public IdentifyResult Identify(IEnumerable<HostFile> files, IEnumerable<string?> nameHints, int maxResults = 10, int? year = null)
     {
         var hints = nameHints
             .Where(h => !string.IsNullOrWhiteSpace(h))
@@ -414,6 +415,13 @@ public sealed partial class DosGameDatabase
                     score -= 15;
                 }
 
+                // "Cadaver (1990)" is the 1990 game, not "Cadaver: The Payoff" (1992).
+                if (year is not null && c.TitleScore > 0)
+                {
+                    var closest = _byName[c.Name].Where(e => e.Year is not null).Select(e => Math.Abs(e.Year!.Value - year.Value)).DefaultIfEmpty(int.MaxValue).Min();
+                    score += closest switch { 0 => 10, 1 => 6, _ => 0 };
+                }
+
                 var entry = c.Entry ?? _byName[c.Name].OrderBy(e => e.Year ?? int.MaxValue).First();
                 return new GameMatch(c.Name, entry.Year, entry.Genre, entry.Developer, score, c.Kind, c.File);
             })
@@ -430,7 +438,7 @@ public sealed partial class DosGameDatabase
             var second = matches.Count > 1 ? matches[1].Score : 0;
             confident = top.Kind != MatchKind.Title
                 ? top.Score > second || top.Kind == MatchKind.Exact
-                : top.Score >= 40 && top.Score - second >= 15;
+                : (top.Score >= 40 && top.Score - second >= 15) || (top.Score >= 60 && top.Score - second >= 10);
         }
 
         return new IdentifyResult(matches, confident);
@@ -505,9 +513,16 @@ public sealed partial class DosGameDatabase
 
         // "doom ii hell on earth" → "doom ii"
         // (a one-word title like "Monkey" says little about "monkey island 2")
+        // (the longer the title that matches, the better: "bruce lee lives the fall…" is "Bruce Lee Lives", not "Bruce Lee")
         if (hint.StartsWith(key + " ", StringComparison.Ordinal) && key.Length >= 4)
         {
-            return words.Length >= 2 ? 35 : 12;
+            return words.Length >= 2 ? 35 + Math.Min(10, (words.Length - 2) * 5) : 12;
+        }
+
+        // "a10 tank killer enhanced" → "A-10 Tank Killer"
+        if (words.Length >= 2 && compact.Length >= 8 && hintCompact.StartsWith(compact, StringComparison.Ordinal))
+        {
+            return 30;
         }
 
         // "theme" → "theme park", "theme hospital"
@@ -606,7 +621,8 @@ public sealed partial class DosGameDatabase
         }
 
         var words = sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        if (words.Count > 1 && words[0] is "the" or "a" or "an")
+        // ("A-10 Tank Killer" keeps its "a")
+        if (words.Count > 1 && (words[0] is "the" or "an" || (words[0] == "a" && !char.IsDigit(words[1][0]))))
         {
             words.RemoveAt(0);
         }

@@ -47,12 +47,10 @@ public partial class MainWindow : FluentWindow
     {
         var state = Services.AppState.Current;
         var candidates = state.Games.Where(g => g.NeedsInstall && !g.Model.WindowsInstaller).ToList();
-        if (candidates.Count == 0)
-        {
-            return;
-        }
-
         var changed = await Task.Run(() => candidates.Where(g => Core.Detection.CollectionScanner.UpgradeGogInstaller(g.Model)).ToList());
+
+        // Titles such as "Captive (1990)(Mindscape Inc)" from earlier versions: clean them and look the games up again.
+        changed.AddRange(state.Games.Where(g => g.Model.DatabaseName is null && Core.Detection.GameImporter.CleanReleaseName(g.Model)));
         foreach (var g in changed)
         {
             g.Model.InfoCheckedUtc = null;
