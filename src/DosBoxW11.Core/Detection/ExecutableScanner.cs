@@ -69,7 +69,136 @@ public static class ExecutableScanner
     {
         var files = new List<MediaFile>();
         Collect(folder, folder, 0, maxDepth, files, windowsPrograms);
-        return Rank(files, Path.GetFileName(folder.TrimEnd('\\', '/')));
+        return PreferBatchLaunchers(folder, Rank(files, Path.GetFileName(folder.TrimEnd('\\', '/'))));
+    }
+
+    /// <summary>
+    /// Some games only start with command-line options (GAME.EXE needs "/vga", for example) and ship a batch file
+    /// that passes them. When a batch file runs a better-ranked program of its own folder with options, the batch
+    /// file is ranked just above that program, so the game starts the way its makers intended.
+    /// </summary>
+    private static IReadOnlyList<ExecutableCandidate> PreferBatchLaunchers(string folder, IReadOnlyList<ExecutableCandidate> ranked)
+    {
+        var result = ranked.ToList();
+        var changed = false;
+        for (var i = 0; i < result.Count; i++)
+        {
+            var bat = result[i];
+            if (bat.Role != ExecutableRole.Game || !bat.RelativePath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var programs = ProgramsRunWithOptions(Path.Combine(folder, bat.RelativePath.Replace('\\', Path.DirectorySeparatorChar)));
+            if (programs.Count == 0)
+            {
+                continue;
+            }
+
+            var batDir = DirectoryOf(bat.RelativePath);
+            var target = result
+                .Where(c => c.Role == ExecutableRole.Game && c.Score >= bat.Score
+                            && !c.RelativePath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
+                            && DirectoryOf(c.RelativePath).Equals(batDir, StringComparison.OrdinalIgnoreCase)
+                            && programs.Contains(Path.GetFileNameWithoutExtension(c.FileName)))
+                .OrderByDescending(c => c.Score)
+                .FirstOrDefault();
+            if (target is not null)
+            {
+                result[i] = bat with { Score = target.Score + 1 };
+                changed = true;
+            }
+        }
+
+        return changed
+            ? result.OrderByDescending(c => c.Score).ThenBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase).ToList()
+            : ranked;
+    }
+
+    private static string DirectoryOf(string relativePath) =>
+        Path.GetDirectoryName(relativePath.Replace('\\', '/')) ?? string.Empty;
+
+    /// <summary>Base names of the programs a batch file runs with options of its own ("game /vga" gives "game").</summary>
+    internal static HashSet<string> ProgramsRunWithOptions(string batchFile)
+    {
+        var programs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string text;
+        try
+        {
+            var info = new FileInfo(batchFile);
+            if (!info.Exists || info.Length > 64 * 1024)
+            {
+                return programs;
+            }
+
+            text = File.ReadAllText(batchFile, System.Text.Encoding.Latin1);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return programs;
+        }
+
+        foreach (var raw in text.Split('\n'))
+        {
+            var tokens = raw.Trim().TrimStart('@').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (tokens.Count > 0 && tokens[0].Equals("call", StringComparison.OrdinalIgnoreCase))
+            {
+                tokens.RemoveAt(0);
+            }
+
+            if (tokens.Count < 2 || tokens[0].StartsWith(':') || tokens[0].StartsWith('%')
+                || tokens[0].ToLowerInvariant() is "rem" or "echo" or "if" or "goto" or "set" or "cd" or "for" or "shift" or "pause" or "cls")
+            {
+                continue;
+            }
+
+            if (!HasOwnOptions(tokens))
+            {
+                continue;
+            }
+
+            var name = tokens[0][(tokens[0].LastIndexOfAny(new[] { '\\', '/', ':' }) + 1)..];
+            var ext = Path.GetExtension(name).ToLowerInvariant();
+            if (ext is "" or ".exe" or ".com")
+            {
+                programs.Add(Path.GetFileNameWithoutExtension(name));
+            }
+        }
+
+        return programs;
+    }
+
+    /// <summary>
+    /// True when a command line gives its program real options: "%1" passes nothing by itself, a redirection
+    /// ("&gt; nul", "&gt;&gt;log") is not an option, and a pipe starts another command.
+    /// </summary>
+    private static bool HasOwnOptions(List<string> tokens)
+    {
+        for (var i = 1; i < tokens.Count; i++)
+        {
+            var t = tokens[i];
+            if (t.StartsWith('|'))
+            {
+                return false;
+            }
+
+            if (t.StartsWith('>') || t.StartsWith('<'))
+            {
+                if (t.TrimStart('>', '<').Length == 0)
+                {
+                    i++; // the file name follows on its own
+                }
+
+                continue;
+            }
+
+            if (!t.StartsWith('%'))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

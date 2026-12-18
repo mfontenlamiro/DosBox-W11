@@ -157,6 +157,36 @@ public class DetectionTests
     }
 
     [Fact]
+    public void PrefersBatchFileThatGivesTheGameItsOptions()
+    {
+        // Ivan "Ironman" Stewart's Super Off Road: GAME.EXE only prints its options when started on its own.
+        using var tmp = new TempDir();
+        var folder = tmp.Dir("Super Off Road");
+        tmp.File("Super Off Road/GAME.EXE", 76_256);
+        tmp.File("Super Off Road/EGA.EXE", 26_872);
+        tmp.File("Super Off Road/READKEY.EXE", 604);
+        tmp.File("Super Off Road/IRONMAN.BAT", text:
+            "echo off\r\ncls\r\necho 4. VGA\r\n:KeyLoop\r\nreadkey\r\nif errorlevel 4 goto VGA\r\ngoto KeyLoop\r\n" +
+            ":VGA\r\ngame /vga\r\ngoto END\r\n:END\r\necho Thankyou for playing\r\n");
+
+        var a = GameImporter.Analyze(folder);
+        Assert.Equal("IRONMAN.BAT", a.SuggestedGame!.RelativePath);
+    }
+
+    [Fact]
+    public void KeepsExecutableWhenBatchFilePassesNoOptionsOfItsOwn()
+    {
+        using var tmp = new TempDir();
+        var folder = tmp.Dir("Racer");
+        tmp.File("Racer/GAME.EXE", 76_256);
+        tmp.File("Racer/CHEAT.BAT", text: "@echo off\r\nrem start the game\r\ngame %1 %2 > nul\r\n");
+        tmp.File("Racer/OTHER.BAT", text: "@echo off\r\nunrelated /x\r\n");
+
+        var a = GameImporter.Analyze(folder);
+        Assert.Equal("GAME.EXE", a.SuggestedGame!.RelativePath);
+    }
+
+    [Fact]
     public void DetectsInstallerFolder()
     {
         using var tmp = new TempDir();
