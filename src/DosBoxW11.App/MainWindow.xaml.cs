@@ -255,5 +255,6 @@ public partial class MainWindow : FluentWindow
     {
         AppState.Current.SaveSettings();
         AppState.Current.SaveLibrary();
+        AppState.Current.Repository.Save();
     }
 }

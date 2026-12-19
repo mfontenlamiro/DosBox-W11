@@ -312,26 +312,68 @@ public sealed class RepositoryService
         }
     }
 
-    /// <summary>Downloads covers and descriptions, recognised games first.</summary>
+    /// <summary>
+    /// Downloads covers and descriptions, recognised games first, a few at a time. Each game is looked up
+    /// once: what was found is saved every few seconds, so closing the launcher loses nothing and the next
+    /// start goes on with the games still missing.
+    /// </summary>
     private async Task DownloadInfoAsync(Activity activity, CancellationToken ct)
     {
         var todo = Items.Where(i => i.Model.InfoCheckedUtc is null)
             .OrderByDescending(i => i.IsRecognised)
             .ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        for (var i = 0; i < todo.Count; i++)
+        if (todo.Count == 0)
         {
-            ct.ThrowIfCancellationRequested();
-            var vm = todo[i];
-            activity.Report($"Downloading covers {i + 1} of {todo.Count}: {vm.Title}");
-            var copy = Clone(vm.Model);
-            await Task.Run(() => _state.Info.DownloadInfoAsync(copy, ct), ct);
-            vm.Update(copy);
-            Place(vm);
-            if (i % 10 == 9)
+            return;
+        }
+
+        var total = Items.Count;
+        var done = total - todo.Count;
+        var next = 0;
+        var lastSave = DateTime.UtcNow;
+
+        // The workers continue on the UI thread between downloads, so the shared counters need no lock.
+        async Task Worker()
+        {
+            while (next < todo.Count)
             {
-                Save();
+                ct.ThrowIfCancellationRequested();
+                var vm = todo[next++];
+                activity.Report($"Downloading covers: {done} of {total} games done ({vm.Title})");
+                var copy = Clone(vm.Model);
+                try
+                {
+                    await Task.Run(() => _state.Info.DownloadInfoAsync(copy, ct), ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // One game that fails must not stop the others; it is tried again next time.
+                    Trace.WriteLine(ex);
+                }
+
+                if (Items.Contains(vm))
+                {
+                    vm.Update(copy);
+                    Place(vm);
+                }
+
+                done++;
+                if (DateTime.UtcNow - lastSave > TimeSpan.FromSeconds(3))
+                {
+                    lastSave = DateTime.UtcNow;
+                    Save();
+                }
             }
+        }
+
+        try
+        {
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Worker()));
+        }
+        finally
+        {
+            Save();
         }
     }
 
@@ -353,7 +395,8 @@ public sealed class RepositoryService
         Items.Insert(index, vm);
     }
 
-    private void Save()
+    /// <summary>Writes what is known about the repository to repository.json, next to the launcher.</summary>
+    public void Save()
     {
         try
         {

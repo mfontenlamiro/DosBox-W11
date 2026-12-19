@@ -18,6 +18,9 @@ public sealed class GameInfoService
     private readonly AppState _state;
     private readonly GameInfoClient _client = new(Http);
     private readonly SemaphoreSlim _downloadLock = new(2);
+
+    // Repository games are looked up a few at a time; each one writes only its own files.
+    private readonly SemaphoreSlim _repositoryLock = new(4);
     private Task<DosGameDatabase?>? _database;
 
     public GameInfoService(AppState state)
@@ -226,7 +229,7 @@ public sealed class GameInfoService
     /// </summary>
     public async Task<bool> DownloadInfoAsync(Core.Models.RepositoryItem item, CancellationToken ct = default)
     {
-        await _downloadLock.WaitAsync(ct);
+        await _repositoryLock.WaitAsync(ct);
         var temp = Path.Combine(Path.GetTempPath(), "DOSBoxW11-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -293,7 +296,7 @@ public sealed class GameInfoService
         }
         finally
         {
-            _downloadLock.Release();
+            _repositoryLock.Release();
             try
             {
                 Directory.Delete(temp, recursive: true);
@@ -323,22 +326,35 @@ public sealed class GameInfoService
 
     private Task<ThumbnailIndex?>? _thumbnails;
     private DateTime _thumbnailsFailedUtc;
+    private readonly object _thumbnailsGate = new();
 
     private string ThumbnailListFile => Path.Combine(Path.GetDirectoryName(DownloadedFile)!, "thumbnails.txt");
 
     /// <summary>The list of available artwork, kept on disk and refreshed monthly. Null when unavailable.</summary>
     public async Task<ThumbnailIndex?> GetThumbnailIndexAsync(CancellationToken ct = default)
     {
-        if (_thumbnails is null && DateTime.UtcNow - _thumbnailsFailedUtc > TimeSpan.FromMinutes(10))
+        Task<ThumbnailIndex?>? task;
+        lock (_thumbnailsGate)
         {
-            _thumbnails = Task.Run(LoadThumbnailIndexAsync);
+            if (_thumbnails is null && DateTime.UtcNow - _thumbnailsFailedUtc > TimeSpan.FromMinutes(10))
+            {
+                _thumbnails = Task.Run(LoadThumbnailIndexAsync);
+            }
+
+            task = _thumbnails;
         }
 
-        var index = _thumbnails is null ? null : await _thumbnails.WaitAsync(ct);
-        if (index is null && _thumbnails is { IsCompleted: true })
+        var index = task is null ? null : await task.WaitAsync(ct);
+        if (index is null && task is { IsCompleted: true })
         {
-            _thumbnails = null; // try again a bit later
-            _thumbnailsFailedUtc = DateTime.UtcNow;
+            lock (_thumbnailsGate)
+            {
+                if (ReferenceEquals(_thumbnails, task))
+                {
+                    _thumbnails = null; // try again a bit later
+                    _thumbnailsFailedUtc = DateTime.UtcNow;
+                }
+            }
         }
 
         return index;
