@@ -35,6 +35,9 @@ public sealed class AppSettings
     /// <summary>A folder holding a collection of games, shown in the Repository tab (null: none).</summary>
     public string? RepositoryFolder { get; set; }
 
+    /// <summary>How artwork was looked for; library games without a cover are looked up again when it improves.</summary>
+    public int InfoLookupVersion { get; set; }
+
     /// <summary>
     /// Index of the monitor games run on, in the order SDL enumerates them on Windows
     /// (the primary monitor is always 0). Default: primary monitor.

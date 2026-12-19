@@ -15,9 +15,20 @@ public sealed class RepositoryItemViewModel : ObservableObject
 
     private bool _inLibrary;
 
+    private string? _coverPath;
+    private string? _heroPath;
+
     public RepositoryItemViewModel(RepositoryItem model)
     {
         Model = model;
+        CheckFiles();
+    }
+
+    /// <summary>Looks for the artwork files once, not on every redraw.</summary>
+    private void CheckFiles()
+    {
+        _coverPath = Model.CoverImage is { } c && File.Exists(c) ? c : null;
+        _heroPath = Model.HeroImage is { } h && File.Exists(h) ? h : null;
     }
 
     public RepositoryItem Model { get; private set; }
@@ -28,11 +39,13 @@ public sealed class RepositoryItemViewModel : ObservableObject
 
     public Brush PlaceholderBrush => GameViewModel.PlaceholderFor(Title);
 
-    public string? CoverPath => Model.CoverImage is { } c && File.Exists(c) ? c : null;
+    public string? CoverPath => _coverPath;
 
     public bool HasCover => CoverPath is not null;
 
-    public string? HeroPath => (Model.HeroImage is { } h && File.Exists(h) ? h : null) ?? CoverPath;
+    public string? OwnHeroPath => _heroPath;
+
+    public string? HeroPath => _heroPath ?? CoverPath;
 
     public bool HasHero => HeroPath is not null;
 
@@ -167,10 +180,15 @@ public sealed class RepositoryItemViewModel : ObservableObject
     public void Update(RepositoryItem model)
     {
         Model = model;
+        CheckFiles();
         OnAllPropertiesChanged();
     }
 
-    public void Refresh() => OnAllPropertiesChanged();
+    public void Refresh()
+    {
+        CheckFiles();
+        OnAllPropertiesChanged();
+    }
 
     public bool Matches(string query) =>
         Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)

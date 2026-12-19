@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -5,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using DosBoxW11.App.Services;
 using DosBoxW11.App.ViewModels;
 using DosBoxW11.Core.Detection;
@@ -30,21 +32,38 @@ public partial class RepositoryPage : UserControl
         "Not recognised",
     };
 
+    // Card width (168) plus its right margin (18): how many covers fit in a row.
+    private const double CardStride = 186;
+
     private readonly ICollectionView _view;
+    private readonly ObservableCollection<RepositoryRow> _rows = new();
+    private readonly DispatcherTimer _rowsTimer;
     private string _search = string.Empty;
+    private int _columns = 1;
 
     public RepositoryPage()
     {
         InitializeComponent();
         _view = CollectionViewSource.GetDefaultView(Repo.Groups);
         _view.Filter = o => o is RepositoryGroupViewModel g && Matches(g);
-        RepoGrid.ItemsSource = _view;
+        RepoRows.ItemsSource = _rows;
+        _rowsTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
+        _rowsTimer.Tick += (_, _) =>
+        {
+            _rowsTimer.Stop();
+            RebuildRows();
+        };
         FilterBox.ItemsSource = Filters;
         FilterBox.SelectedIndex = 0;
         Repo.Changed += UpdateState;
 
-        // While the folder is read, games appear one by one: only the counts change, the view filters new items itself.
-        Repo.Groups.CollectionChanged += (_, _) => UpdateState(refilter: false);
+        // While the folder is read, games appear one by one: the rows are rebuilt at most a few times a second.
+        Repo.Groups.CollectionChanged += (_, _) =>
+        {
+            UpdateState(refilter: false);
+            _rowsTimer.Stop();
+            _rowsTimer.Start();
+        };
         UpdateState();
     }
 
@@ -108,7 +127,7 @@ public partial class RepositoryPage : UserControl
         var folder = Repo.Folder;
         var hasFolder = folder is not null;
         EmptyState.Visibility = hasFolder ? Visibility.Collapsed : Visibility.Visible;
-        GridScroll.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
+        RepoRows.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
         SearchBox.IsEnabled = FilterBox.IsEnabled = hasFolder;
         RefreshButton.IsEnabled = hasFolder && !Repo.IsRefreshing;
         if (!hasFolder)
@@ -129,6 +148,7 @@ public partial class RepositoryPage : UserControl
         if (refilter)
         {
             _view.Refresh();
+            RebuildRows();
         }
 
         var shown = _view.Cast<object>().Any();
@@ -144,6 +164,49 @@ public partial class RepositoryPage : UserControl
         if (Selected is { } sel && !Repo.Groups.Contains(sel))
         {
             CloseDetails();
+        }
+    }
+
+    private void OnRowsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged && ColumnsFor(e.NewSize.Width) != _columns)
+        {
+            RebuildRows();
+        }
+    }
+
+    private static int ColumnsFor(double width) => Math.Max(1, (int)((width - 20) / CardStride));
+
+    /// <summary>Splits the games that pass the search and filter into rows that fit the window's width.</summary>
+    private void RebuildRows()
+    {
+        if (RepoRows.ActualWidth > 0)
+        {
+            _columns = ColumnsFor(RepoRows.ActualWidth);
+        }
+
+        var shown = _view.Cast<RepositoryGroupViewModel>().ToList();
+        var count = (shown.Count + _columns - 1) / _columns;
+        for (var r = 0; r < count; r++)
+        {
+            var cards = shown.GetRange(r * _columns, Math.Min(_columns, shown.Count - r * _columns));
+            if (r < _rows.Count)
+            {
+                // Rows that did not change are kept, so the list does not jump while games are added.
+                if (!_rows[r].SameCards(cards))
+                {
+                    _rows[r] = new RepositoryRow(cards);
+                }
+            }
+            else
+            {
+                _rows.Add(new RepositoryRow(cards));
+            }
+        }
+
+        while (_rows.Count > count)
+        {
+            _rows.RemoveAt(_rows.Count - 1);
         }
     }
 

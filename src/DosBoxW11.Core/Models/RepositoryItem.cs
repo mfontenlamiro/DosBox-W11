@@ -56,5 +56,10 @@ public sealed class RepositoryData
 {
     public string? Folder { get; set; }
 
+    /// <summary>How artwork was looked for; games without artwork are looked up again when it improves.</summary>
+    public int InfoVersion { get; set; }
+
+    public const int CurrentInfoVersion = 2;
+
     public List<RepositoryItem> Items { get; set; } = new();
 }

@@ -21,8 +21,10 @@ public sealed class RepositoryGroupViewModel : ObservableObject
 
     public ObservableCollection<RepositoryItemViewModel> Versions { get; } = new();
 
+    private RepositoryItemViewModel? _main;
+
     /// <summary>The version whose cover and details are shown: one with artwork and a description if possible.</summary>
-    public RepositoryItemViewModel Main =>
+    public RepositoryItemViewModel Main => _main ??=
         Versions.OrderByDescending(v => v.HasCover)
             .ThenByDescending(v => v.HasDescription)
             .ThenByDescending(v => v.IsRecognised)
@@ -39,7 +41,7 @@ public sealed class RepositoryGroupViewModel : ObservableObject
 
     public bool HasCover => CoverPath is not null;
 
-    public string? HeroPath => Versions.Select(v => v.Model.HeroImage).FirstOrDefault(h => h is not null && System.IO.File.Exists(h)) ?? CoverPath;
+    public string? HeroPath => Versions.Select(v => v.OwnHeroPath).FirstOrDefault(h => h is not null) ?? CoverPath;
 
     public bool HasHero => HeroPath is not null;
 
@@ -105,7 +107,11 @@ public sealed class RepositoryGroupViewModel : ObservableObject
     public bool Matches(string query) =>
         Versions.Any(v => v.Matches(query));
 
-    public void Refresh() => OnAllPropertiesChanged();
+    public void Refresh()
+    {
+        _main = null;
+        OnAllPropertiesChanged();
+    }
 
     /// <summary>The key that puts versions of the same game together.</summary>
     public static string KeyFor(RepositoryItemViewModel item)

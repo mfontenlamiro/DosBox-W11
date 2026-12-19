@@ -26,7 +26,18 @@ public sealed class RepositoryService
         _data = state.Store.LoadRepository();
         if (!SameFolder(_data.Folder, Folder))
         {
-            _data = new RepositoryData { Folder = Folder };
+            _data = new RepositoryData { Folder = Folder, InfoVersion = RepositoryData.CurrentInfoVersion };
+        }
+
+        // Artwork is now also found by title and from title screens: look again for games that have none.
+        if (_data.InfoVersion < RepositoryData.CurrentInfoVersion)
+        {
+            foreach (var item in _data.Items.Where(i => i.CoverImage is null || i.Description is null))
+            {
+                item.InfoCheckedUtc = null;
+            }
+
+            _data.InfoVersion = RepositoryData.CurrentInfoVersion;
         }
 
         Items.CollectionChanged += OnItemsChanged;
@@ -154,7 +165,7 @@ public sealed class RepositoryService
     {
         _state.Settings.RepositoryFolder = string.IsNullOrWhiteSpace(folder) ? null : folder;
         _state.SaveSettings();
-        _data = new RepositoryData { Folder = Folder };
+        _data = new RepositoryData { Folder = Folder, InfoVersion = RepositoryData.CurrentInfoVersion };
         Items.Clear();
         WasRefreshed = false;
         Save();

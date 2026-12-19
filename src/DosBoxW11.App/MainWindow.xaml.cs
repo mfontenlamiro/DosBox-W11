@@ -52,6 +52,14 @@ public partial class MainWindow : FluentWindow
         var candidates = state.Games.Where(g => g.NeedsInstall && !g.Model.WindowsInstaller).ToList();
         var changed = await Task.Run(() => candidates.Where(g => Core.Detection.CollectionScanner.UpgradeGogInstaller(g.Model)).ToList());
 
+        // Artwork is now also found by title and from title screens: look again for games without a cover.
+        if (state.Settings.InfoLookupVersion < 2)
+        {
+            changed.AddRange(state.Games.Where(g => g.CoverPath is null && g.Model.InfoCheckedUtc is not null));
+            state.Settings.InfoLookupVersion = 2;
+            state.SaveSettings();
+        }
+
         // Titles such as "Captive (1990)(Mindscape Inc)" from earlier versions: clean them and look the games up again.
         changed.AddRange(state.Games.Where(g => g.Model.DatabaseName is null && Core.Detection.GameImporter.CleanReleaseName(g.Model)));
         foreach (var g in changed)

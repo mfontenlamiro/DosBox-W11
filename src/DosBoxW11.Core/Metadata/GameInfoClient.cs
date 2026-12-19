@@ -101,6 +101,53 @@ public sealed class GameInfoClient
         return null;
     }
 
+    /// <summary>The list of every image of the collection (GitHub API; jsDelivr as a fallback).</summary>
+    public const string ThumbnailListUrl = "https://api.github.com/repos/libretro-thumbnails/DOS/git/trees/master?recursive=1";
+    public const string ThumbnailListFallbackUrl = "https://data.jsdelivr.com/v1/package/gh/libretro-thumbnails/DOS@master/flat";
+
+    /// <summary>Paths of all images in the collection ("Named_Boxarts/Doom.png"…), or null when unavailable.</summary>
+    public async Task<List<string>?> GetThumbnailPathsAsync(CancellationToken ct = default)
+    {
+        using (var doc = await GetJsonAsync(ThumbnailListUrl, ct).ConfigureAwait(false))
+        {
+            if (doc is not null && doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("tree", out var tree))
+            {
+                var paths = tree.EnumerateArray().Select(e => Str(e, "path")).Where(p => p is not null).Select(p => p!).ToList();
+                if (paths.Count > 1000)
+                {
+                    return paths;
+                }
+            }
+        }
+
+        using (var doc = await GetJsonAsync(ThumbnailListFallbackUrl, ct).ConfigureAwait(false))
+        {
+            if (doc is not null && doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("files", out var files))
+            {
+                var paths = files.EnumerateArray().Select(e => Str(e, "name")).Where(p => p is not null).Select(p => p!.TrimStart('/')).ToList();
+                if (paths.Count > 1000)
+                {
+                    return paths;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Downloads one image of the collection by its file name (without ".png").</summary>
+    public async Task<string?> DownloadArtworkFileAsync(ArtworkKind kind, string fileName, string destination, CancellationToken ct = default)
+    {
+        var bytes = await GetBytesAsync(ArtworkUrl(kind, fileName), ct).ConfigureAwait(false);
+        if (bytes is not { Length: > 8 } || !IsImage(bytes))
+        {
+            return null;
+        }
+
+        await SaveAsync(bytes, destination, ct).ConfigureAwait(false);
+        return destination;
+    }
+
     /// <summary>Downloads any image URL into <paramref name="destination"/>. Returns null on failure.</summary>
     public async Task<string?> DownloadImageAsync(string url, string destination, CancellationToken ct = default)
     {

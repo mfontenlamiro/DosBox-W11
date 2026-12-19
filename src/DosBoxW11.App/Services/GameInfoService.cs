@@ -131,18 +131,15 @@ public sealed class GameInfoService
             try
             {
                 string? newCover = null, newHero = null;
-                if (game.DatabaseName is { } name)
+                if (replaceArt || vm.CoverPath is null)
                 {
-                    if (replaceArt || vm.CoverPath is null)
-                    {
-                        newCover = await _client.DownloadArtworkAsync(name, game.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
-                    }
+                    newCover = await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
+                }
 
-                    if (replaceArt || game.HeroImage is null || !File.Exists(game.HeroImage))
-                    {
-                        newHero = await _client.DownloadArtworkAsync(name, game.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
-                            ?? await _client.DownloadArtworkAsync(name, game.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
-                    }
+                if (replaceArt || game.HeroImage is null || !File.Exists(game.HeroImage))
+                {
+                    newHero = await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
+                        ?? await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
                 }
 
                 var mainTitle = DosGameDatabase.MainTitle(game.Title);
@@ -167,6 +164,13 @@ public sealed class GameInfoService
                         var ext = Path.GetExtension(new Uri(wiki.ImageUrl).AbsolutePath);
                         newCover = await _client.DownloadImageAsync(wiki.ImageUrl, Path.Combine(temp, "cover" + (ext.Length is > 1 and <= 5 ? ext : ".png")), ct);
                     }
+                }
+
+                // No box: the title screen (or a screenshot) is better than an empty cover.
+                if (newCover is null && (replaceArt || vm.CoverPath is null))
+                {
+                    newCover = await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Title, Path.Combine(temp, "cover-title.png"), ct)
+                        ?? await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Snap, Path.Combine(temp, "cover-snap.png"), ct);
                 }
 
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
@@ -229,11 +233,15 @@ public sealed class GameInfoService
             Directory.CreateDirectory(temp);
             var found = false;
             string? cover = null, hero = null;
-            if (item.DatabaseName is { } name)
+            if (item.CoverImage is null || !File.Exists(item.CoverImage))
             {
-                cover = await _client.DownloadArtworkAsync(name, item.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
-                hero = await _client.DownloadArtworkAsync(name, item.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
-                    ?? await _client.DownloadArtworkAsync(name, item.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
+                cover = await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
+            }
+
+            if (item.HeroImage is null || !File.Exists(item.HeroImage))
+            {
+                hero = await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
+                    ?? await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
             }
 
             var mainTitle = DosGameDatabase.MainTitle(item.Title);
@@ -248,11 +256,18 @@ public sealed class GameInfoService
                 item.Genre ??= wiki.Genre;
                 item.Year ??= wiki.Year;
                 found = true;
-                if (cover is null && wiki.ImageUrl is not null)
+                if (cover is null && item.CoverImage is null && wiki.ImageUrl is not null)
                 {
                     var ext = Path.GetExtension(new Uri(wiki.ImageUrl).AbsolutePath);
                     cover = await _client.DownloadImageAsync(wiki.ImageUrl, Path.Combine(temp, "cover" + (ext.Length is > 1 and <= 5 ? ext : ".png")), ct);
                 }
+            }
+
+            // No box: the title screen (or a screenshot) is better than an empty cover.
+            if (cover is null && (item.CoverImage is null || !File.Exists(item.CoverImage)))
+            {
+                cover = await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Title, Path.Combine(temp, "cover-title.png"), ct)
+                    ?? await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Snap, Path.Combine(temp, "cover-snap.png"), ct);
             }
 
             Directory.CreateDirectory(_state.Paths.RepositoryArtDir);
@@ -286,6 +301,82 @@ public sealed class GameInfoService
             catch (IOException)
             {
             }
+        }
+    }
+
+    /// <summary>
+    /// Downloads one kind of artwork for a game: found in the list of available images by database name or
+    /// title, or (when the list can't be loaded) by trying the database name directly.
+    /// </summary>
+    private async Task<string?> DownloadArtAsync(string? databaseName, string title, int? year, ArtworkKind kind, string destination, CancellationToken ct)
+    {
+        var index = await GetThumbnailIndexAsync(ct);
+        if (index is not null)
+        {
+            return index.Find(kind, databaseName, title, year) is { } file
+                ? await _client.DownloadArtworkFileAsync(kind, file, destination, ct)
+                : null;
+        }
+
+        return databaseName is null ? null : await _client.DownloadArtworkAsync(databaseName, year, kind, destination, ct);
+    }
+
+    private Task<ThumbnailIndex?>? _thumbnails;
+    private DateTime _thumbnailsFailedUtc;
+
+    private string ThumbnailListFile => Path.Combine(Path.GetDirectoryName(DownloadedFile)!, "thumbnails.txt");
+
+    /// <summary>The list of available artwork, kept on disk and refreshed monthly. Null when unavailable.</summary>
+    public async Task<ThumbnailIndex?> GetThumbnailIndexAsync(CancellationToken ct = default)
+    {
+        if (_thumbnails is null && DateTime.UtcNow - _thumbnailsFailedUtc > TimeSpan.FromMinutes(10))
+        {
+            _thumbnails = Task.Run(LoadThumbnailIndexAsync);
+        }
+
+        var index = _thumbnails is null ? null : await _thumbnails.WaitAsync(ct);
+        if (index is null && _thumbnails is { IsCompleted: true })
+        {
+            _thumbnails = null; // try again a bit later
+            _thumbnailsFailedUtc = DateTime.UtcNow;
+        }
+
+        return index;
+    }
+
+    private async Task<ThumbnailIndex?> LoadThumbnailIndexAsync()
+    {
+        var file = ThumbnailListFile;
+        var cached = File.Exists(file) ? new FileInfo(file) : null;
+        if (cached is null || DateTime.UtcNow - cached.LastWriteTimeUtc > RefreshAge)
+        {
+            var paths = await _client.GetThumbnailPathsAsync();
+            if (paths is not null)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                    await File.WriteAllLinesAsync(file + ".tmp", paths);
+                    File.Move(file + ".tmp", file, overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Log("Could not save the artwork list: " + ex.Message);
+                }
+
+                return ThumbnailIndex.Parse(paths);
+            }
+
+            Log("Could not download the list of available artwork.");
+        }
+
+        try
+        {
+            return cached is null ? null : ThumbnailIndex.Parse(await File.ReadAllLinesAsync(file));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -327,16 +418,10 @@ public sealed class GameInfoService
                 }
             }
 
-            if (game.DatabaseName is not null)
+            // Games that were not recognised can still be found by their title.
+            if (await DownloadInfoAsync(vm, replaceArt: false, ct) is not null)
             {
-                if (await DownloadInfoAsync(vm, replaceArt: false, ct) is not null)
-                {
-                    updated++;
-                }
-            }
-            else
-            {
-                game.InfoCheckedUtc = DateTime.UtcNow;
+                updated++;
             }
         }
 

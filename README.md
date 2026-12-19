@@ -62,6 +62,11 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - What was found is remembered in a `Repository` folder next to `DOSBoxW11.exe` (`repository.json` and
   the downloaded artwork), so the tab opens instantly. When the launcher starts it checks the folder
   in the background for new or changed games; **Refresh** does the same on demand.
+- The grid only creates the rows on screen and decodes covers in the background, so it scrolls
+  smoothly through thousands of games.
+- Artwork comes from the libretro-thumbnails collection, matched by the recognised name or, failing
+  that, by the title. When a game has no box art, its title screen or a screenshot is used as the
+  cover. Many DOS games have no image in that collection at all; those keep a coloured placeholder.
 
 **Install or play**
 - Games that need no install are ready to play at once.
