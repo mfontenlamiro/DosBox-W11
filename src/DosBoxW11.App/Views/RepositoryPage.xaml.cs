@@ -274,6 +274,23 @@ public partial class RepositoryPage : UserControl
         }
 
         menu.Items.Add(new Separator());
+        if (g.HasSeveralVersions)
+        {
+            var delete = new MenuItem { Header = "Delete from repository folder", Icon = new SymbolIcon { Symbol = SymbolRegular.Delete24 } };
+            delete.Items.Add(Item($"All {g.Count} versions", SymbolRegular.Delete24, async () => await DeleteAsync(g.Versions.ToList())));
+            delete.Items.Add(new Separator());
+            foreach (var v in g.Versions)
+            {
+                delete.Items.Add(Item(v.VersionName, SymbolRegular.Document24, async () => await DeleteAsync(new[] { v })));
+            }
+
+            menu.Items.Add(delete);
+        }
+        else
+        {
+            menu.Items.Add(Item("Delete from repository folder", SymbolRegular.Delete24, async () => await DeleteAsync(g.Versions.ToList())));
+        }
+
         menu.Items.Add(Item("Download cover and details again", SymbolRegular.ArrowDownload24, async () =>
         {
             foreach (var v in g.Versions)
@@ -285,6 +302,14 @@ public partial class RepositoryPage : UserControl
         }));
         menu.PlacementTarget = element;
         menu.IsOpen = true;
+    }
+
+    private async Task DeleteAsync(IReadOnlyList<RepositoryItemViewModel> versions)
+    {
+        if (await GameActions.DeleteFromRepositoryAsync(versions))
+        {
+            UpdateState();
+        }
     }
 
     private static MenuItem Item(string header, SymbolRegular icon, Action action)

@@ -100,3 +100,44 @@ public class RepositoryTests
         Assert.False(File.Exists(Path.Combine(data, "repository.json")));
     }
 }
+
+public class RepositoryFilesTests
+{
+    private static List<string> Names(IEnumerable<(string Path, bool IsFolder)> files) =>
+        files.Select(f => Path.GetFileName(f.Path)).OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+    [Fact]
+    public void ACdSheetComesWithItsDataFiles()
+    {
+        using var tmp = new TempDir();
+        var cue = tmp.File(@"PC Games\Rebel Assault.cue", text: "FILE \"Rebel Assault (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\n");
+        tmp.File(@"PC Games\Rebel Assault (Track 1).bin", 100);
+        tmp.File(@"PC Games\Rebel Assault.sub", 10);
+        tmp.File(@"PC Games\Other Game.bin", 100);
+        var files = Repository.FilesOf(new RepositoryItem { Path = cue, Kind = SourceKind.CdImage });
+        Assert.Equal(new[] { "Rebel Assault (Track 1).bin", "Rebel Assault.cue", "Rebel Assault.sub" }, Names(files));
+    }
+
+    [Fact]
+    public void AFloppySetComesWithAllItsDisks()
+    {
+        using var tmp = new TempDir();
+        var first = tmp.File(@"PC Games\Lemmings (Disk 1 of 2).img", 1000);
+        tmp.File(@"PC Games\Lemmings (Disk 2 of 2).img", 1000);
+        tmp.File(@"PC Games\Lemmings 2 (Disk 1 of 3).img", 1000);
+        var files = Repository.FilesOf(new RepositoryItem { Path = first, Kind = SourceKind.FloppyImage });
+        Assert.Equal(new[] { "Lemmings (Disk 1 of 2).img", "Lemmings (Disk 2 of 2).img" }, Names(files));
+    }
+
+    [Fact]
+    public void AFolderOrArchiveIsJustItself()
+    {
+        using var tmp = new TempDir();
+        tmp.File(@"PC Games\Heretic\HERETIC.EXE", 10);
+        var zip = tmp.File(@"PC Games\Doom.zip", 10);
+        tmp.File(@"PC Games\Doom.txt", 10);
+        var folder = Repository.FilesOf(new RepositoryItem { Path = Path.Combine(tmp.Path, "PC Games", "Heretic"), Kind = SourceKind.Folder });
+        Assert.True(Assert.Single(folder).IsFolder);
+        Assert.Equal(new[] { "Doom.zip" }, Names(Repository.FilesOf(new RepositoryItem { Path = zip, Kind = SourceKind.Archive })));
+    }
+}

@@ -1262,6 +1262,60 @@ public static class GameActions
         return true;
     }
 
+    /// <summary>
+    /// Deletes games of the repository from the repository folder (to the Recycle Bin), after asking. Games of
+    /// the library that play from those files are named in the question, since they would stop working.
+    /// </summary>
+    public static async Task<bool> DeleteFromRepositoryAsync(IReadOnlyList<RepositoryItemViewModel> versions)
+    {
+        var files = versions
+            .SelectMany(v => Repository.FilesOf(v.Model))
+            .DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (files.Count == 0)
+        {
+            await Prompts.InfoAsync("Nothing to delete", "The files of this game are no longer in the repository folder.");
+            State.Repository.Remove(versions);
+            return true;
+        }
+
+        bool Inside(string? path) => path is not null && files.Any(f =>
+            string.Equals(path.TrimEnd('\\', '/'), f.Path, StringComparison.OrdinalIgnoreCase)
+            || (f.IsFolder && path.StartsWith(f.Path.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)));
+        var users = State.Games
+            .Where(g => Inside(g.Model.GameFolder) || Inside(g.Model.InstallSourceFolder) || Inside(g.Model.CdFolder)
+                || g.Model.CdImages.Any(Inside) || g.Model.FloppyImages.Any(Inside) || g.Model.InstallImages.Any(Inside))
+            .Select(g => g.Title)
+            .ToList();
+
+        var what = versions.Count == 1 ? $"'{versions[0].Title}'" : $"{versions.Count} versions of '{versions[0].Title}'";
+        var message = $"Delete {what} from the repository folder? These go to the Recycle Bin:\n\n• "
+            + string.Join("\n• ", files.Take(12).Select(f => f.Path))
+            + (files.Count > 12 ? $"\n…and {files.Count - 12} more" : string.Empty);
+        if (users.Count > 0)
+        {
+            message += "\n\nWarning: these games of your library play from these files and will stop working:\n• " + string.Join("\n• ", users.Take(8));
+        }
+
+        if (!await Prompts.ConfirmAsync("Delete from the repository folder", message, "Delete", danger: true))
+        {
+            return false;
+        }
+
+        var failed = await DeleteFilesAsync(files.Select(f => new RemovalItem(f.Path, f.IsFolder, RemovalKind.Originals, null)).ToList(), versions[0].Title);
+        State.Repository.Remove(versions.Where(v => !File.Exists(v.Model.Path) && !Directory.Exists(v.Model.Path)));
+        if (failed.Count > 0)
+        {
+            await Prompts.InfoAsync("Some files were not deleted", string.Join("\n", failed.Take(10)));
+        }
+        else
+        {
+            MainWindow.Instance?.ShowToast(versions.Count == 1 ? $"{versions[0].Title} was deleted from the repository folder." : $"{versions.Count} versions of {versions[0].Title} were deleted from the repository folder.");
+        }
+
+        return failed.Count == 0;
+    }
+
     /// <summary>Deletes files and folders to the Recycle Bin where Windows allows it. Returns what could not be deleted.</summary>
     private static async Task<List<string>> DeleteFilesAsync(IReadOnlyList<RemovalItem> items, string what)
     {

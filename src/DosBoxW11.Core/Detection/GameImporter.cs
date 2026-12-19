@@ -615,11 +615,17 @@ public static class GameImporter
         }
     }
 
-    /// <summary>"Game (Disk 1)" / "GAME1" / "game_disk2" → "Game" / "GAME" / "game".</summary>
+    /// <summary>"Game (Disk 1)" / "GAME1" / "game_disk2" / "Game 2 (Disk 1)" → "Game" / "GAME" / "game" / "Game 2".</summary>
     internal static string StripDiskSuffix(string name)
     {
         var s = System.Text.RegularExpressions.Regex.Replace(name, @"[\s_\-]*[\(\[]?\s*(disk|disc|floppy)\s*\d+(\s*of\s*\d+)?\s*[\)\]]?$", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"[\s_\-]*\d$", string.Empty);
+
+        // A bare number counts as the disk only without a "Disk N" marker: "Lemmings 2 (Disk 1)" is "Lemmings 2".
+        if (s == name)
+        {
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"[\s_\-]*\d$", string.Empty);
+        }
+
         return string.IsNullOrWhiteSpace(s) ? name : s.Trim();
     }
 }

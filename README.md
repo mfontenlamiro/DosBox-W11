@@ -62,6 +62,10 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - Click a game to see its details. **Add to library** (or **Add and install**) opens the usual Add game
   window, where the game can also be copied into your games folder; the cover art and description
   already downloaded go with it.
+- Right-click a game → **Delete from repository folder** sends its files (the folder or archive, a CD
+  image with its data files, or every disk of a floppy set) to the Recycle Bin, after asking. Games with
+  several versions let you delete one version or all of them. Library games that play from those files
+  are named in the question.
 - What was found is remembered in a `Repository` folder next to `DOSBoxW11.exe` (`repository.json` and
   the downloaded artwork), so the tab opens instantly. When the launcher starts it checks the folder
   in the background for new or changed games; **Refresh** does the same on demand.

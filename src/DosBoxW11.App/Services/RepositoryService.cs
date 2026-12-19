@@ -377,6 +377,31 @@ public sealed class RepositoryService
         }
     }
 
+    /// <summary>Forgets games whose files were deleted, with the artwork downloaded for them.</summary>
+    public void Remove(IEnumerable<RepositoryItemViewModel> versions)
+    {
+        foreach (var vm in versions.ToList())
+        {
+            Items.Remove(vm);
+            foreach (var art in new[] { vm.Model.CoverImage, vm.Model.HeroImage })
+            {
+                if (art is not null && art.StartsWith(_state.Paths.RepositoryArtDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        File.Delete(art);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+        }
+
+        Save();
+        Changed?.Invoke();
+    }
+
     /// <summary>Forgets the downloaded details so that they are looked for again.</summary>
     public void ResetInfo(RepositoryItemViewModel vm)
     {
