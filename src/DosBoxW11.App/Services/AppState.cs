@@ -59,6 +59,12 @@ public sealed class AppState
     public string GamesFolder =>
         string.IsNullOrWhiteSpace(Settings.GamesFolder) ? Paths.DefaultGamesDir : Settings.GamesFolder!;
 
+    /// <summary>
+    /// Where ZIP and 7z games are extracted. A game that is ready to play is then moved into the games folder;
+    /// the files of a game that needs installing stay here, apart from the folder the game is installed to.
+    /// </summary>
+    public string InstallersFolder => Path.Combine(GamesFolder, "Installers");
+
     public static AppState Initialize()
     {
         var dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);

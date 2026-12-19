@@ -117,9 +117,8 @@ public static class GameActions
                     if (entry.Kind == SourceKind.Archive)
                     {
                         // Extract, then analyse the real files.
-                        Directory.CreateDirectory(State.GamesFolder);
                         var title = DosPath.ToTitle(Path.GetFileNameWithoutExtension(entry.Path));
-                        extracted = DosPath.UniqueFolder(State.GamesFolder, DosPath.SafeFolderName(title));
+                        extracted = NewExtractionFolder(title);
                         var target = extracted;
                         await GameImporter.ExtractArchiveAsync(entry.Path, target, null, activity.Token);
                         analysis = await Task.Run(() => GameImporter.AnalyzeFolder(target));
@@ -137,6 +136,11 @@ public static class GameActions
                         skipped.Add(item.Title);
                         TryDeleteFolder(extracted);
                         continue;
+                    }
+
+                    if (extracted is not null && game.Status == GameStatus.Ready)
+                    {
+                        MoveExtractedGame(game, extracted, reserved);
                     }
 
                     added.Add(State.AddGame(game));
@@ -344,8 +348,7 @@ public static class GameActions
         {
             if (kind == SourceKind.Archive)
             {
-                Directory.CreateDirectory(State.GamesFolder);
-                extractedTo = DosPath.UniqueFolder(State.GamesFolder, DosPath.SafeFolderName(DosPath.ToTitle(Path.GetFileNameWithoutExtension(path))));
+                extractedTo = NewExtractionFolder(DosPath.ToTitle(Path.GetFileNameWithoutExtension(path)));
                 var target = extractedTo;
                 await ProgressWindow.RunAsync(owner, "Extracting " + Path.GetFileName(path), async (progress, ct) =>
                 {
@@ -384,6 +387,11 @@ public static class GameActions
         if (from is not null)
         {
             ApplyRepositoryInfo(game, from);
+        }
+
+        if (extractedTo is not null && game.Status == GameStatus.Ready)
+        {
+            MoveExtractedGame(game, extractedTo);
         }
 
         if (dialog.CopyIntoGamesFolder && game.Status == GameStatus.Ready && Directory.Exists(game.GameFolder))
@@ -561,6 +569,67 @@ public static class GameActions
         MainWindow.Instance?.ShowToast(found is null
             ? $"No artwork or description was found online for {vm.Title}."
             : $"Downloaded {found} for {vm.Title}.");
+    }
+
+    /// <summary>A new, empty folder in the Installers folder to extract an archive into.</summary>
+    private static string NewExtractionFolder(string title)
+    {
+        Directory.CreateDirectory(State.InstallersFolder);
+        return DosPath.UniqueFolder(State.InstallersFolder, DosPath.SafeFolderName(title));
+    }
+
+    /// <summary>
+    /// Moves an extracted game that is ready to play from the Installers folder into the games folder.
+    /// Games that need installing keep their installer files apart, so the folder they are installed to
+    /// holds only the game.
+    /// </summary>
+    private static void MoveExtractedGame(Game game, string extracted, HashSet<string>? reserved = null)
+    {
+        if (!string.Equals(game.GameFolder, extracted, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(extracted))
+        {
+            return;
+        }
+
+        var target = DosPath.UniqueFolder(State.GamesFolder, DosPath.SafeFolderName(game.Title));
+        var n = 2;
+        while (reserved is not null && !reserved.Add(target))
+        {
+            target = DosPath.UniqueFolder(State.GamesFolder, DosPath.SafeFolderName(game.Title) + $" ({n++})");
+        }
+
+        try
+        {
+            Directory.CreateDirectory(State.GamesFolder);
+            Directory.Move(extracted, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine(ex);
+            return; // it still works from where it is
+        }
+
+        game.GameFolder = target;
+        game.CdImages = game.CdImages.Select(p => Remap(p, extracted, target)).ToList();
+        game.FloppyImages = game.FloppyImages.Select(p => Remap(p, extracted, target)).ToList();
+        game.InstallImages = game.InstallImages.Select(p => Remap(p, extracted, target)).ToList();
+        game.CdFolder = game.CdFolder is null ? null : Remap(game.CdFolder, extracted, target);
+        game.InstallSourceFolder = game.InstallSourceFolder is null ? null : Remap(game.InstallSourceFolder, extracted, target);
+        game.CoverImage = game.CoverImage is null ? null : Remap(game.CoverImage, extracted, target);
+        if (game.CustomAutoexec is not null)
+        {
+            game.CustomAutoexec = game.CustomAutoexec.Select(l => l.Replace(extracted, target, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        try
+        {
+            if (Directory.Exists(State.InstallersFolder) && !Directory.EnumerateFileSystemEntries(State.InstallersFolder).Any())
+            {
+                Directory.Delete(State.InstallersFolder);
+            }
+        }
+        catch (IOException)
+        {
+        }
     }
 
     private static string Remap(string path, string from, string to) =>
