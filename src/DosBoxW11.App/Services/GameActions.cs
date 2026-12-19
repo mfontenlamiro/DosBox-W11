@@ -865,6 +865,34 @@ public static class GameActions
 
         State.SaveLibrary();
         game.Refresh();
+        _ = CleanUpInstallerAsync(game);
+    }
+
+    /// <summary>
+    /// Deletes the installer files extracted from a ZIP or 7z game now that it is installed (the original
+    /// archive is untouched). A game that keeps reading its CD while playing keeps the CD inside its folder.
+    /// </summary>
+    private static async Task CleanUpInstallerAsync(GameViewModel game)
+    {
+        var copy = game.Model;
+        try
+        {
+            var result = await Task.Run(() => InstallerCleanup.Run(copy, State.InstallersFolder));
+            if (result == InstallerCleanupResult.None)
+            {
+                return;
+            }
+
+            State.SaveLibrary();
+            game.Refresh();
+            Trace.WriteLine(result == InstallerCleanupResult.Deleted
+                ? $"Deleted the installer files of {game.Title}."
+                : $"{game.Title} plays from its CD: its files were kept in the game folder.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine($"Could not delete the installer files of {game.Title}: {ex.Message}");
+        }
     }
 
     // ---- Managing -----------------------------------------------------------------------------

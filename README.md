@@ -41,7 +41,9 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - Game folders: the launcher finds the main program, the sound setup program and the installer
   automatically. It ranks candidates and recognises launcher `.bat` files, so you can override its choice.
 - `.zip` and `.7z` archives: extracted into your games folder. A game that needs installing keeps its
-  installer files in `Installers\<game>` inside the games folder, apart from the folder it is installed to. 7z archives with any of the usual
+  installer files in `Installers\<game>` inside the games folder while it installs; once the game is
+  installed they are deleted (the archive itself is untouched). A game that keeps reading its CD while
+  playing (a small install from a big CD) keeps the CD's files in a `CD` folder inside its own folder. 7z archives with any of the usual
   compression methods (LZMA, LZMA2, BCJ/BCJ2, PPMd, BZip2, Deflate) work; password-protected ones
   must be extracted with 7-Zip first.
 - CD images (`.iso`, `.cue/.bin`, GOG `.ins/.gog`): read without mounting them, to find the installer.
