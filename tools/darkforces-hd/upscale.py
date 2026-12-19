@@ -12,8 +12,24 @@ class ESRGAN:
         self.net.load_param(param)
         self.net.load_model(model)
 
-    def x4(self, img):
-        """HxWx3 float -> 4Hx4Wx3 float."""
+    def x4(self, img, tile=160, overlap=16):
+        """HxWx3 float -> 4Hx4Wx3 float. Large images go through in overlapping tiles
+        (memory grows with 64 feature maps at 4x size)."""
+        h, w, _ = img.shape
+        if h <= tile and w <= tile:
+            return self._x4(img)
+        out = np.zeros((h * 4, w * 4, 3), np.float32)
+        step = tile - 2 * overlap
+        for y0 in range(0, h, step):
+            for x0 in range(0, w, step):
+                ya, xa = max(0, y0 - overlap), max(0, x0 - overlap)
+                yb, xb = min(h, y0 + step + overlap), min(w, x0 + step + overlap)
+                part = self._x4(img[ya:yb, xa:xb])
+                y1, x1 = min(h, y0 + step), min(w, x0 + step)
+                out[y0 * 4:y1 * 4, x0 * 4:x1 * 4] = part[(y0 - ya) * 4:(y1 - ya) * 4, (x0 - xa) * 4:(x1 - xa) * 4]
+        return out
+
+    def _x4(self, img):
         h, w, _ = img.shape
         chw = np.ascontiguousarray(img.transpose(2, 0, 1).astype(np.float32))
         ex = self.net.create_extractor()

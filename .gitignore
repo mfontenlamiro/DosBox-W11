@@ -9,3 +9,4 @@ publish/
 TestResults/
 *.binlog
 install-report.txt
+__pycache__/

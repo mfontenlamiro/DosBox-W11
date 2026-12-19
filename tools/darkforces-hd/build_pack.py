@@ -25,32 +25,44 @@ import jedi  # noqa: E402
 import upscale  # noqa: E402
 
 OPACITY_TRANS = 0x08
-# Largest per-colour difference (sum of |dR|+|dG|+|dB|) for two levels to count as "the same colours".
+# A colour counts as changed between two levels above this |dR|+|dG|+|dB|.
 SAME_COLOUR = 30
+# Two levels show an image alike if the average change over its pixels is at most MAX_MEAN_DIFF
+# and at most MAX_CHANGED of its pixels change noticeably.
+MAX_MEAN_DIFF = 12
+MAX_CHANGED = 0.04
 MOD_NAME = "DFHD"
 
 
-def used_indices(images):
-    s = set()
+def pixel_counts(images):
+    """How many pixels use each palette index (index 0, see-through, not counted)."""
+    counts = np.zeros(256, np.int64)
     for im in images:
-        s.update(np.unique(np.frombuffer(im, np.uint8)).tolist())
-    s.discard(0)
-    return sorted(s)
+        counts += np.bincount(np.frombuffer(im, np.uint8), minlength=256)
+    counts[0] = 0
+    return counts
 
 
-def choose_palette(game, candidates, indices, cache):
+def same_look(a, b, counts):
+    """Two levels show an image the same way if its pixels change little on average and only a
+    few pixels change noticeably (a lamp or a blinking light in another colour is fine)."""
+    total = counts.sum()
+    if total == 0:
+        return True
+    diff = np.abs(a - b).sum(axis=1)
+    mean = (diff * counts).sum() / total
+    changed = counts[diff > SAME_COLOUR].sum() / total
+    return mean <= MAX_MEAN_DIFF and changed <= MAX_CHANGED
+
+
+def choose_palette(game, candidates, counts, cache):
     """Pick the level whose colours most other candidate levels share.
-    Returns (reference level, levels that render the asset differently)."""
+    Returns (reference level, levels that show the asset differently)."""
     if not candidates:
         candidates = list(game.levels)
-    idx = np.array(indices or [0], np.int32)
-    groups = {}
-    for lv in candidates:
-        groups[lv] = cache[lv][idx]
     best, best_agree = None, []
     for lv in candidates:
-        agree = [o for o in candidates
-                 if np.abs(groups[lv] - groups[o]).sum(axis=1).max() <= SAME_COLOUR]
+        agree = [o for o in candidates if same_look(cache[lv], cache[o], counts)]
         if len(agree) > len(best_agree):
             best, best_agree = lv, agree
     return best, [lv for lv in candidates if lv not in best_agree]
@@ -138,7 +150,7 @@ is kept so the level looks as intended.
 """
 
 
-SHOWCASE = ("STORMFIN.WAX", "OFFCFIN.WAX", "COMMANDO.WAX", "INTDROID.WAX")
+SHOWCASE = ("STORMFIN.WAX", "OFFCFIN.WAX", "COMMANDO.WAX", "PHASE1.WAX")
 
 
 def poster(showcase, path):
@@ -146,12 +158,13 @@ def poster(showcase, path):
     from PIL import ImageDraw, ImageFont
     W, H = 640, 400
     img = Image.new("RGB", (W, H), (12, 14, 20))
-    x = 20
-    for rgba in showcase:
+    slot = W // max(1, len(showcase))
+    for i, rgba in enumerate(showcase):
         sprite = Image.fromarray(rgba, "RGBA")
-        sprite = sprite.resize((max(1, int(sprite.width * 280 / sprite.height)), 280), Image.LANCZOS)
-        img.paste(sprite, (x, 100), sprite)
-        x += sprite.width + 12
+        scale = min((slot - 16) / sprite.width, 290 / sprite.height)
+        sprite = sprite.resize((max(1, int(sprite.width * scale)), max(1, int(sprite.height * scale))),
+                               Image.LANCZOS)
+        img.paste(sprite, (i * slot + (slot - sprite.width) // 2, H - 10 - sprite.height), sprite)
     d = ImageDraw.Draw(img)
     try:
         font = ImageFont.truetype("DejaVuSans-Bold.ttf", 44)
@@ -197,6 +210,20 @@ def main():
     showcase = []
     stats = {"BM": 0, "FME": 0, "WAX": 0, "skipped": []}
 
+    cache_dir = os.path.join(args.out, "cache")
+    os.makedirs(cache_dir, exist_ok=True)
+
+    def cached(key, make):
+        path = os.path.join(cache_dir, key)
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                return f.read()
+        data = make()
+        with open(path + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(path + ".tmp", path)
+        return data
+
     tex_levels = {}
     for lv, L in game.levels.items():
         for t in L["tex"]:
@@ -213,18 +240,21 @@ def main():
             stats["skipped"].append(name)
             continue
         ref, odd = choose_palette(game, tex_levels.get(name, ["SECBASE"]),
-                                  used_indices(f.image for f in frames), cache)
+                                  pixel_counts(f.image for f in frames), cache)
         colours = game.colours(ref)
-        data = b""
-        for f in frames:
-            idx = np.frombuffer(f.image, np.uint8).reshape(f.w, f.h).T[::-1]
-            rgba = up.image(idx, colours, tile=True, see_through_black=not (f.flags & OPACITY_TRANS))
-            data += convert.raw_bytes(rgba)
-        files[hd_name(name, "RAW")] = data
+
+        def make_raw():
+            data = b""
+            for f in frames:
+                idx = np.frombuffer(f.image, np.uint8).reshape(f.w, f.h).T[::-1]
+                rgba = up.image(idx, colours, tile=True, see_through_black=not (f.flags & OPACITY_TRANS))
+                data += convert.raw_bytes(rgba)
+            return data
+        files[hd_name(name, "RAW")] = cached(f"{hd_name(name, 'RAW')}.{ref}", make_raw)
         for lv in odd:
             ignore[lv]["BM"].append(name)
         stats["BM"] += 1
-        if i % 50 == 0:
+        if i % 25 == 0:
             print(f"  textures {i}/{len(bms)}  {time.time() - t0:.0f}s", flush=True)
 
     for name in sorted(game.sprites):
@@ -239,18 +269,24 @@ def main():
             continue
         if not cells:
             continue
-        ref, odd = choose_palette(game, list(game.levels), used_indices(c[2] for c in cells), cache)
+        ref, odd = choose_palette(game, list(game.levels), pixel_counts(c[2] for c in cells), cache)
         colours = game.colours(ref)
-        sizes, blobs = [], []
-        for sx, sy, pix in cells:
-            idx = convert.cell_to_index(sx, sy, pix)
-            rgba = up.image(idx, colours, tile=False, see_through_black=False)
-            if name in SHOWCASE and not sizes:
-                showcase.append(rgba)
-            sizes.append(sx * sy * 4)
-            blobs.append(convert.cell_hd_bytes(rgba))
         ext = "FXX" if name.endswith(".FME") else "WXX"
-        files[hd_name(name, ext)] = struct.pack(f"<i{len(sizes)}I", len(sizes), *sizes) + b"".join(blobs)
+
+        def make_cells():
+            sizes, blobs = [], []
+            for sx, sy, pix in cells:
+                idx = convert.cell_to_index(sx, sy, pix)
+                rgba = up.image(idx, colours, tile=False, see_through_black=False)
+                sizes.append(sx * sy * 4)
+                blobs.append(convert.cell_hd_bytes(rgba))
+            return struct.pack(f"<i{len(sizes)}I", len(sizes), *sizes) + b"".join(blobs)
+        data_hd = cached(f"{hd_name(name, ext)}.{ref}", make_cells)
+        files[hd_name(name, ext)] = data_hd
+        if name in SHOWCASE:
+            sx, sy, _ = cells[0]
+            first = np.frombuffer(data_hd, np.uint8, sx * sy * 16, 4 + 4 * len(cells))
+            showcase.append(first.reshape(sy * 2, sx * 2, 4)[:, ::-1].copy())
         kind = "FME" if ext == "FXX" else "WAX"
         for lv in odd:
             ignore[lv][kind].append(name)

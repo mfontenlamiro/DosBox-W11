@@ -62,13 +62,14 @@ archivos de la edición Remaster), y el juego usa entonces los originales.
 
 ## Jugar
 
-En el menú principal de TFE, **Mods → Dark Forces HD → Play**. Así se aplican los arreglos de color
-por nivel: en los pocos niveles cuya paleta pinta una textura o un enemigo con otros colores (sobre todo
-Gromas, Talay, alcantarillas y Nar Shaddaa), se usa la imagen original en lugar de la HD para que el
-nivel conserve su aspecto.
+En el menú principal de TFE, **Mods → Dark Forces HD → PLAY**. Así se aplican los arreglos de color
+por nivel. Cada nivel tiene su propia paleta, y unas pocas imágenes cambian de color según el nivel:
+sobre todo explosiones, disparos y lámparas, y casi todo en Gromas (minas de tono rojizo). En esos casos
+se usa la imagen original en lugar de la HD para que el nivel conserve su aspecto. Los enemigos
+habituales (soldados de asalto, oficiales, comandos…) se ven en HD en todos los niveles menos Gromas.
 
-También puedes jugar directamente con **Start**: todo se ve en HD, pero en esos niveles algunos
-enemigos y objetos pueden salir con los colores de la base imperial en lugar de los del nivel.
+También puedes jugar directamente sin el mod: todo se ve en HD, pero en esos casos algunos efectos y
+objetos pueden salir con los colores de la base imperial en lugar de los del nivel.
 
 Si quieres la experiencia original en cualquier momento: *Color Mode* `8-bit` o desactiva
 *Use HD Textures* / *Use HD Sprite*. No hace falta borrar nada.
