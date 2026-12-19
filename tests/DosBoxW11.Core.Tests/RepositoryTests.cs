@@ -141,3 +141,52 @@ public class RepositoryFilesTests
         Assert.Equal(new[] { "Doom.zip" }, Names(Repository.FilesOf(new RepositoryItem { Path = zip, Kind = SourceKind.Archive })));
     }
 }
+
+public class LibraryMatchTests
+{
+    private static RepositoryItem Item(string path, string title, int? year = null, string? db = null) => new()
+    {
+        Path = path,
+        Kind = SourceKind.Archive,
+        Title = title,
+        Year = year,
+        DatabaseName = db,
+        Outcome = ImportOutcome.NeedsInstall,
+    };
+
+    [Fact]
+    public void FindsTheGameAddedFromThisArchiveEvenAfterItWasInstalled()
+    {
+        var game = new Game { Title = "Heretic", GameFolder = @"C:\Games\Heretic", SourcePath = @"Z:\PC Games\Heretic.zip" };
+        var match = new LibraryIndex(new[] { game }).Find(Item(@"Z:\PC Games\Heretic.zip", "Heretic"));
+        Assert.Equal(LibraryMatchKind.SameFiles, match.Kind);
+        Assert.Same(game, match.Game);
+    }
+
+    [Fact]
+    public void FindsTheSameGameAddedFromAnotherCopy()
+    {
+        var byDb = new Game { Title = "Theme Park", DatabaseName = "Theme Park (1994)(Bullfrog)", GameFolder = @"C:\Games\Theme" };
+        var byTitle = new Game { Title = "The Lion King", Year = 1994, GameFolder = @"C:\Games\Lion" };
+        var library = new LibraryIndex(new[] { byDb, byTitle });
+
+        Assert.Same(byDb, library.Find(Item(@"Z:\Theme Park (Rev 1).zip", "Theme Park", 1994, "Theme Park (1994)(Bullfrog)")).Game);
+        Assert.Same(byTitle, library.Find(Item(@"Z:\Lion King, The (1994)(Virgin).zip", "Lion King, The", 1994)).Game);
+        Assert.Equal(LibraryMatchKind.SameGame, library.Find(Item(@"Z:\lionking.zip", "The Lion King")).Kind);
+    }
+
+    [Fact]
+    public void DoesNotMixUpDifferentGames()
+    {
+        var library = new LibraryIndex(new[]
+        {
+            new Game { Title = "Lemmings", Year = 1991, GameFolder = @"C:\Games\Lemmings" },
+            new Game { Title = "Doom", DatabaseName = "Doom (1993)(id Software)", GameFolder = @"C:\Games\Doom" },
+        });
+
+        Assert.Equal(LibraryMatchKind.None, library.Find(Item(@"Z:\Lemmings 2.zip", "Lemmings 2", 1993)).Kind);
+        Assert.Equal(LibraryMatchKind.None, library.Find(Item(@"Z:\Lemmings (Demo).zip", "Lemmings (Demo)", 1991)).Kind);
+        Assert.Equal(LibraryMatchKind.None, library.Find(Item(@"Z:\Lemmings 1995.zip", "Lemmings", 1995)).Kind);
+        Assert.Equal(LibraryMatchKind.None, library.Find(Item(@"Z:\Doom II.zip", "Doom", 1994, "Doom II (1994)(id Software)")).Kind);
+    }
+}

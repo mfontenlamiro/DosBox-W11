@@ -149,7 +149,7 @@ public static class CollectionScanner
         var path = Normalize(entry.Path);
         foreach (var g in games)
         {
-            if (Same(g.GameFolder) || Same(g.InstallSourceFolder) || g.CdImages.Any(Same) || g.FloppyImages.Any(Same) || g.InstallImages.Any(Same))
+            if (Same(g.SourcePath) || Same(g.GameFolder) || Same(g.InstallSourceFolder) || g.CdImages.Any(Same) || g.FloppyImages.Any(Same) || g.InstallImages.Any(Same))
             {
                 return true;
             }

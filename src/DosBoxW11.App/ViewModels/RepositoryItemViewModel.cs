@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows.Media;
 using DosBoxW11.Core.Detection;
+using DosBoxW11.Core.Library;
 using DosBoxW11.Core.Models;
 
 namespace DosBoxW11.App.ViewModels;
@@ -13,7 +14,7 @@ public sealed class RepositoryItemViewModel : ObservableObject
     private static readonly Brush GreyBrush = Frozen(Color.FromArgb(0xE6, 0x55, 0x5B, 0x66));
     private static readonly Brush LibraryBrush = Frozen(Color.FromArgb(0xE6, 0x1F, 0x6F, 0xEB));
 
-    private bool _inLibrary;
+    private LibraryMatch _match = LibraryMatch.None;
 
     private string? _coverPath;
     private string? _heroPath;
@@ -84,26 +85,40 @@ public sealed class RepositoryItemViewModel : ObservableObject
             ? "Looking for a description…"
             : "No description was found for this game.";
 
-    public bool InLibrary
+    /// <summary>The library game this one matches: the same files, or the same game added from another copy.</summary>
+    public LibraryMatch Match
     {
-        get => _inLibrary;
+        get => _match;
         set
         {
-            if (Set(ref _inLibrary, value))
+            if (value.Kind != _match.Kind || !ReferenceEquals(value.Game, _match.Game) || value.Game?.Status != _installedStatus)
             {
+                _match = value;
+                _installedStatus = value.Game?.Status;
                 OnAllPropertiesChanged();
             }
         }
     }
 
-    public bool CanAdd => !InLibrary && Model.Outcome is ImportOutcome.Ready or ImportOutcome.NeedsInstall;
+    private GameStatus? _installedStatus;
+
+    public bool InLibrary => _match.Kind != LibraryMatchKind.None;
+
+    /// <summary>In the library and installed (ready to play).</summary>
+    public bool IsInstalled => _match.Game?.Status == GameStatus.Ready;
+
+    /// <summary>The game of the library that matches, for "Show in library".</summary>
+    public Game? LibraryGame => _match.Game;
+
+    // A copy of a game that is already in the library can still be added, after a warning.
+    public bool CanAdd => _match.Kind != LibraryMatchKind.SameFiles && Model.Outcome is ImportOutcome.Ready or ImportOutcome.NeedsInstall;
 
     public bool NeedsInstall => Model.Outcome == ImportOutcome.NeedsInstall;
 
     public bool IsRecognised => Model.DatabaseName is not null;
 
     public string BadgeText => InLibrary
-        ? "IN LIBRARY"
+        ? IsInstalled ? "INSTALLED" : "IN LIBRARY"
         : Model.Outcome switch
         {
             ImportOutcome.Ready => "READY TO PLAY",
@@ -122,7 +137,9 @@ public sealed class RepositoryItemViewModel : ObservableObject
         };
 
     public string StatusText => InLibrary
-        ? "This game is already in your library."
+        ? _match.Kind == LibraryMatchKind.SameFiles
+            ? IsInstalled ? "This game is already in your library and installed." : "This game is already in your library, waiting to be installed."
+            : $"You already have this game in your library ('{_match.Game!.Title}'), added from another copy. Adding this one too would install it twice."
         : Model.Outcome switch
         {
             ImportOutcome.Ready => "Ready to play: add it to your library and play it right away.",
@@ -156,7 +173,7 @@ public sealed class RepositoryItemViewModel : ObservableObject
     public string VersionDetails => $"{KindText}  ·  {SizeText}  ·  {ShortStatus}";
 
     private string ShortStatus => InLibrary
-        ? "In your library"
+        ? _match.Kind == LibraryMatchKind.SameGame ? "Same game in your library" : IsInstalled ? "Installed" : "In your library"
         : Model.Outcome switch
         {
             ImportOutcome.Ready => "Ready to play",

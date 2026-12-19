@@ -143,6 +143,8 @@ public static class GameActions
                         MoveExtractedGame(game, extracted, reserved);
                     }
 
+                    game.SourcePath = entry.Path; // the archive, not the extracted copy
+
                     added.Add(State.AddGame(game));
                 }
                 catch (OperationCanceledException)
@@ -328,6 +330,16 @@ public static class GameActions
             return null;
         }
 
+        if (item.InLibrary && !await Prompts.ConfirmAsync(
+                "Already in your library",
+                $"You already have '{item.LibraryGame?.Title ?? item.Title}' in your library"
+                + (item.IsInstalled ? ", installed and ready to play." : ".")
+                + "\n\nAdd this copy too? It would be a second copy of the same game.",
+                "Add it again"))
+        {
+            return null;
+        }
+
         var vm = await AddOneAsync(owner, item.Model.Path, item.Model);
         State.Repository.UpdateInLibrary();
         return vm;
@@ -393,6 +405,8 @@ public static class GameActions
         {
             MoveExtractedGame(game, extractedTo);
         }
+
+        game.SourcePath = path; // the archive or folder it came from, not the extracted copy
 
         if (dialog.CopyIntoGamesFolder && game.Status == GameStatus.Ready && Directory.Exists(game.GameFolder))
         {
@@ -865,6 +879,7 @@ public static class GameActions
 
         State.SaveLibrary();
         game.Refresh();
+        State.Repository.UpdateInLibrary(); // the repository shows it as INSTALLED now
         _ = CleanUpInstallerAsync(game);
     }
 

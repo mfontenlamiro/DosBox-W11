@@ -288,6 +288,7 @@ public static class GameImporter
         {
             Title = string.IsNullOrWhiteSpace(title) ? a.SuggestedTitle : title.Trim(),
             GameFolder = gameFolder,
+            SourcePath = a.SourcePath,
             CoverImage = a.CoverImage,
             SetupExecutable = setupExecutable,
         };

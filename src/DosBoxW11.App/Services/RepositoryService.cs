@@ -175,10 +175,10 @@ public sealed class RepositoryService
     /// <summary>Marks the games that are already in the library.</summary>
     public void UpdateInLibrary()
     {
-        var games = _state.Games.Select(g => g.Model).ToList();
+        var library = new LibraryIndex(_state.Games.Select(g => g.Model));
         foreach (var vm in Items)
         {
-            vm.InLibrary = CollectionScanner.IsInLibrary(new CollectionEntry(vm.Model.Path, vm.Model.Kind), games);
+            vm.Match = library.Find(vm.Model);
         }
 
         foreach (var group in Groups)
@@ -246,6 +246,7 @@ public sealed class RepositoryService
                 activity.Report("Loading the DOS game database…");
                 var db = await _state.Info.GetDatabaseAsync();
                 var games = _state.Games.Select(g => g.Model).ToList();
+                var library = new LibraryIndex(games);
                 for (var i = 0; i < todo.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -275,7 +276,7 @@ public sealed class RepositoryService
                         known[entry.Path] = vm;
                     }
 
-                    vm.InLibrary = CollectionScanner.IsInLibrary(entry, games);
+                    vm.Match = library.Find(vm.Model);
                     if (i % 25 == 24)
                     {
                         Save();

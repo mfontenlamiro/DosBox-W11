@@ -76,6 +76,7 @@ public sealed class RepositoryGroupViewModel : ObservableObject
     /// <summary>The best thing that can be done with any of the versions.</summary>
     private RepositoryItemViewModel Best =>
         Versions.OrderByDescending(v => v.InLibrary)
+            .ThenByDescending(v => v.IsInstalled)
             .ThenBy(v => v.Model.Outcome switch
             {
                 ImportOutcome.Ready => 0,
@@ -92,7 +93,9 @@ public sealed class RepositoryGroupViewModel : ObservableObject
     public string StatusText => Count == 1
         ? Versions[0].StatusText
         : InLibrary
-            ? "One of these versions is in your library. Pick another one below to add it too."
+            ? Versions.Any(v => v.IsInstalled)
+                ? "This game is already in your library and installed. Adding another version would install it twice."
+                : "This game is already in your library. Adding another version would add it twice."
             : "Pick the version you want below and add it to your library.";
 
     public bool AnyReady => Versions.Any(v => v.Model.Outcome == ImportOutcome.Ready);

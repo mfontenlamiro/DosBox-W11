@@ -57,6 +57,10 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   and description, without being added to your library or changed in any way.
 - Badges show what each game is: **Ready to play**, **Needs installing**, **In library**, **Windows
   game** or **Can't be added**. Search, and filter by those, or by games not recognised.
+- Games you already have are marked **INSTALLED** (or **IN LIBRARY** while they still need installing):
+  the copy you added, even after it was extracted or installed, and other copies of the same game (same
+  game database entry, or same title and year). Adding a game you already have asks first, so it is not
+  installed twice.
 - Versions of the same game (`A-Train (1992)(Maxis)`, `A-Train (1992)(Maxis)(Rev)`…) share one cover
   marked "N versions"; its details list every version with its own Add / Install button.
 - Click a game to see its details. **Add to library** (or **Add and install**) opens the usual Add game

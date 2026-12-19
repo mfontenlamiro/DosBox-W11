@@ -50,6 +50,12 @@ public sealed class Game
     /// </summary>
     public string? DatabaseName { get; set; }
 
+    /// <summary>
+    /// The file or folder the game was added from (a ZIP or 7z archive, a game folder, a CD image…), kept so
+    /// that the Repository tab can tell it is already in the library even after it was extracted or installed.
+    /// </summary>
+    public string? SourcePath { get; set; }
+
     /// <summary>When the game was last identified / its information downloaded. Null means never.</summary>
     public DateTime? InfoCheckedUtc { get; set; }
 

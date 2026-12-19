@@ -349,8 +349,7 @@ public partial class RepositoryPage : UserControl
 
     private static void ShowInLibrary(RepositoryItemViewModel vm)
     {
-        var entry = new CollectionEntry(vm.Model.Path, vm.Model.Kind);
-        var game = AppState.Current.Games.FirstOrDefault(g => CollectionScanner.IsInLibrary(entry, new[] { g.Model }));
+        var game = AppState.Current.Games.FirstOrDefault(g => ReferenceEquals(g.Model, vm.LibraryGame));
         MainWindow.Instance?.ShowLibrary(game);
     }
 
