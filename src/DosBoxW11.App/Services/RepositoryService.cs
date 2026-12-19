@@ -29,7 +29,7 @@ public sealed class RepositoryService
             _data = new RepositoryData { Folder = Folder, InfoVersion = RepositoryData.CurrentInfoVersion };
         }
 
-        // Artwork is now also found by title and from title screens: look again for games that have none.
+        // Artwork and details now also come from LaunchBox, Steam and GOG: look again for games missing either.
         if (_data.InfoVersion < RepositoryData.CurrentInfoVersion)
         {
             foreach (var item in _data.Items.Where(i => i.CoverImage is null || i.Description is null))

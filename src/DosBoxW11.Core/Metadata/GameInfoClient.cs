@@ -28,6 +28,12 @@ public sealed record WikiInfo(
     string? Publisher,
     string? Genre);
 
+/// <summary>A game found in a store, with links to its artwork.</summary>
+public sealed record StoreGame(string Store, string Name, string? PageUrl, string? CoverUrl, string? HeroUrl, string? HeaderUrl, long? SteamAppId);
+
+/// <summary>Details of a game from a store page.</summary>
+public sealed record StoreDetails(string? Description, string? Genre, string? Developer, string? Publisher, int? Year);
+
 /// <summary>
 /// Downloads artwork (libretro-thumbnails, on GitHub) and descriptions (Wikipedia, Wikidata).
 /// No account or API key is needed. Every method returns null instead of throwing when something is
@@ -388,6 +394,143 @@ public sealed class GameInfoClient
         }
 
         return ids;
+    }
+
+    // ---- Stores (Steam, GOG) -------------------------------------------------------------------
+
+    /// <summary>
+    /// A Steam game whose name is exactly <paramref name="title"/> (ignoring case, punctuation and leading
+    /// articles), or null. Many DOS classics are sold on Steam.
+    /// </summary>
+    public async Task<StoreGame?> FindSteamGameAsync(string title, CancellationToken ct = default)
+    {
+        var url = "https://store.steampowered.com/api/storesearch/?l=english&cc=US&term=" + Uri.EscapeDataString(title);
+        using var doc = await GetJsonAsync(url, ct).ConfigureAwait(false);
+        if (doc is null || !doc.RootElement.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var key = DosGameDatabase.NormalizeTitle(title);
+        foreach (var item in items.EnumerateArray())
+        {
+            if (Str(item, "name") is { } name && DosGameDatabase.NormalizeTitle(name) == key
+                && item.TryGetProperty("id", out var idEl) && idEl.TryGetInt64(out var id))
+            {
+                var art = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/";
+                return new StoreGame("Steam", name, $"https://store.steampowered.com/app/{id}/", art + "library_600x900.jpg", art + "library_hero.jpg", art + "header.jpg", id);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Description, genre, developer, publisher and year of a Steam game.</summary>
+    public async Task<StoreDetails?> GetSteamDetailsAsync(long appId, CancellationToken ct = default)
+    {
+        using var doc = await GetJsonAsync($"https://store.steampowered.com/api/appdetails?l=english&appids={appId}", ct).ConfigureAwait(false);
+        if (doc is null || !doc.RootElement.TryGetProperty(appId.ToString(CultureInfo.InvariantCulture), out var app)
+            || !app.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        static string? First(JsonElement e, string name, string? field = null)
+        {
+            if (!e.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            foreach (var x in list.EnumerateArray())
+            {
+                var v = field is null ? (x.ValueKind == JsonValueKind.String ? x.GetString() : null) : Str(x, field);
+                if (!string.IsNullOrWhiteSpace(v))
+                {
+                    return v;
+                }
+            }
+
+            return null;
+        }
+
+        int? year = null;
+        if (data.TryGetProperty("release_date", out var rd) && Str(rd, "date") is { } date)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(date, @"\b(19[7-9]\d|20\d\d)\b");
+            year = m.Success ? int.Parse(m.Value, CultureInfo.InvariantCulture) : null;
+        }
+
+        var description = Str(data, "short_description");
+        description = description is null ? null : WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(description, "<[^>]+>", string.Empty)).Trim();
+        return new StoreDetails(
+            string.IsNullOrWhiteSpace(description) ? null : description,
+            First(data, "genres", "description"),
+            First(data, "developers"),
+            First(data, "publishers"),
+            year);
+    }
+
+    /// <summary>A GOG.com game whose name is exactly <paramref name="title"/>, or null.</summary>
+    public async Task<StoreGame?> FindGogGameAsync(string title, CancellationToken ct = default)
+    {
+        var url = "https://catalog.gog.com/v1/catalog?limit=10&order=desc:score&productType=in:game,pack&query=like:" + Uri.EscapeDataString(title);
+        using var doc = await GetJsonAsync(url, ct).ConfigureAwait(false);
+        if (doc is null || !doc.RootElement.TryGetProperty("products", out var products) || products.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var key = DosGameDatabase.NormalizeTitle(title);
+        foreach (var p in products.EnumerateArray())
+        {
+            if (Str(p, "title") is { } name && DosGameDatabase.NormalizeTitle(name) == key)
+            {
+                var slug = Str(p, "slug");
+                return new StoreGame("GOG", name, slug is null ? null : $"https://www.gog.com/game/{slug}", Str(p, "coverVertical"), Str(p, "coverHorizontal"), null, null);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Downloads a (big) file to disk, reporting progress from 0 to 1. Returns false on failure.</summary>
+    public async Task<bool> DownloadFileAsync(string url, string destination, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var total = response.Content.Headers.ContentLength ?? 0;
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await using (var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            await using (var file = File.Create(destination + ".part"))
+            {
+                var buffer = new byte[81920];
+                long done = 0;
+                int read;
+                while ((read = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    await file.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    done += read;
+                    if (total > 0)
+                    {
+                        progress?.Report((double)done / total);
+                    }
+                }
+            }
+
+            File.Move(destination + ".part", destination, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     // ---- HTTP ---------------------------------------------------------------------------------

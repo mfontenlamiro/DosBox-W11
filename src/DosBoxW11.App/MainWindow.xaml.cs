@@ -52,11 +52,11 @@ public partial class MainWindow : FluentWindow
         var candidates = state.Games.Where(g => g.NeedsInstall && !g.Model.WindowsInstaller).ToList();
         var changed = await Task.Run(() => candidates.Where(g => Core.Detection.CollectionScanner.UpgradeGogInstaller(g.Model)).ToList());
 
-        // Artwork is now also found by title and from title screens: look again for games without a cover.
-        if (state.Settings.InfoLookupVersion < 2)
+        // Artwork and details now also come from LaunchBox, Steam and GOG: look again for games missing either.
+        if (state.Settings.InfoLookupVersion < 3)
         {
-            changed.AddRange(state.Games.Where(g => g.CoverPath is null && g.Model.InfoCheckedUtc is not null));
-            state.Settings.InfoLookupVersion = 2;
+            changed.AddRange(state.Games.Where(g => (g.CoverPath is null || g.Model.Description is null) && g.Model.InfoCheckedUtc is not null));
+            state.Settings.InfoLookupVersion = 3;
             state.SaveSettings();
         }
 

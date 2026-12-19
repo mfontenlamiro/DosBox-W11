@@ -119,7 +119,7 @@ public sealed class GameInfoService
     }
 
     /// <summary>
-    /// Downloads cover art, a banner and the description for an identified game. Existing artwork is kept
+    /// Downloads cover art, a banner and the description for a game of the library. Existing artwork is kept
     /// unless <paramref name="replaceArt"/> is true. Returns a short summary of what was found, or null.
     /// </summary>
     public async Task<string?> DownloadInfoAsync(GameViewModel vm, bool replaceArt, CancellationToken ct = default)
@@ -127,90 +127,49 @@ public sealed class GameInfoService
         var game = vm.Model;
         var found = new List<string>();
         await _downloadLock.WaitAsync(ct);
+        var temp = Path.Combine(Path.GetTempPath(), "DOSBoxW11-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var temp = Path.Combine(Path.GetTempPath(), "DOSBoxW11-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
-            try
+            var needCover = replaceArt || vm.CoverPath is null;
+            var needHero = replaceArt || game.HeroImage is null || !File.Exists(game.HeroImage);
+            var info = await FindAsync(game.DatabaseName, game.Title, game.Year, needCover, needHero, temp, ct);
+            if (info.Description is not null)
             {
-                string? newCover = null, newHero = null;
-                if (replaceArt || vm.CoverPath is null)
-                {
-                    newCover = await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
-                }
-
-                if (replaceArt || game.HeroImage is null || !File.Exists(game.HeroImage))
-                {
-                    newHero = await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
-                        ?? await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
-                }
-
-                var mainTitle = DosGameDatabase.MainTitle(game.Title);
-                var wiki = await _client.GetWikipediaInfoAsync(game.Title, game.Year, ct)
-                    ?? (mainTitle != game.Title ? await _client.GetWikipediaInfoAsync(mainTitle, game.Year, ct) : null);
-                if (wiki is not null)
-                {
-                    game.Description = wiki.Description;
-                    game.InfoUrl = wiki.PageUrl;
-                    if (wiki.Developer is not null)
-                    {
-                        game.Developer = wiki.Developer;
-                    }
-
-                    game.Publisher = wiki.Publisher ?? game.Publisher;
-                    game.Genre ??= wiki.Genre;
-                    game.Year ??= wiki.Year;
-                    found.Add("description");
-
-                    if (newCover is null && wiki.ImageUrl is not null && (replaceArt || vm.CoverPath is null))
-                    {
-                        var ext = Path.GetExtension(new Uri(wiki.ImageUrl).AbsolutePath);
-                        newCover = await _client.DownloadImageAsync(wiki.ImageUrl, Path.Combine(temp, "cover" + (ext.Length is > 1 and <= 5 ? ext : ".png")), ct);
-                    }
-                }
-
-                // No box: the title screen (or a screenshot) is better than an empty cover.
-                if (newCover is null && (replaceArt || vm.CoverPath is null))
-                {
-                    newCover = await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Title, Path.Combine(temp, "cover-title.png"), ct)
-                        ?? await DownloadArtAsync(game.DatabaseName, game.Title, game.Year, ArtworkKind.Snap, Path.Combine(temp, "cover-snap.png"), ct);
-                }
-
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    if (newCover is not null)
-                    {
-                        game.CoverImage = GameActions.StoreImage(newCover, game.Id, "cover");
-                        found.Insert(0, "cover art");
-                    }
-
-                    if (newHero is not null)
-                    {
-                        game.HeroImage = GameActions.StoreImage(newHero, game.Id, "hero");
-                        found.Insert(found.Count > 0 && found[0] == "cover art" ? 1 : 0, "banner");
-                    }
-
-                    game.InfoCheckedUtc = DateTime.UtcNow;
-                    _state.SaveLibrary();
-                    vm.Refresh();
-                });
+                game.Description = info.Description;
+                game.InfoUrl = info.InfoUrl ?? game.InfoUrl;
+                found.Add("description");
             }
-            finally
+
+            game.Developer = info.Developer ?? game.Developer;
+            game.Publisher = info.Publisher ?? game.Publisher;
+            game.Genre ??= info.Genre;
+            game.Year ??= info.Year;
+
+            await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
-                try
+                if (info.Cover is not null)
                 {
-                    Directory.Delete(temp, recursive: true);
+                    game.CoverImage = GameActions.StoreImage(info.Cover, game.Id, "cover");
+                    found.Insert(0, "cover art");
                 }
-                catch (IOException)
+
+                if (info.Hero is not null)
                 {
+                    game.HeroImage = GameActions.StoreImage(info.Hero, game.Id, "hero");
+                    found.Insert(found.Count > 0 && found[0] == "cover art" ? 1 : 0, "banner");
                 }
-            }
+
+                game.InfoCheckedUtc = DateTime.UtcNow;
+                _state.SaveLibrary();
+                vm.Refresh();
+            });
         }
         catch (OperationCanceledException)
         {
             return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or UriFormatException)
         {
             Log($"Could not download information for {game.Title}: {ex.Message}");
             return null;
@@ -218,6 +177,7 @@ public sealed class GameInfoService
         finally
         {
             _downloadLock.Release();
+            TryDelete(temp);
         }
 
         return found.Count == 0 ? null : string.Join(", ", found);
@@ -234,62 +194,39 @@ public sealed class GameInfoService
         try
         {
             Directory.CreateDirectory(temp);
+            var needCover = item.CoverImage is null || !File.Exists(item.CoverImage);
+            var needHero = item.HeroImage is null || !File.Exists(item.HeroImage);
+            var info = await FindAsync(item.DatabaseName, item.Title, item.Year, needCover, needHero, temp, ct);
             var found = false;
-            string? cover = null, hero = null;
-            if (item.CoverImage is null || !File.Exists(item.CoverImage))
+            if (info.Description is not null)
             {
-                cover = await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Boxart, Path.Combine(temp, "cover.png"), ct);
-            }
-
-            if (item.HeroImage is null || !File.Exists(item.HeroImage))
-            {
-                hero = await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Snap, Path.Combine(temp, "hero.png"), ct)
-                    ?? await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Title, Path.Combine(temp, "hero.png"), ct);
-            }
-
-            var mainTitle = DosGameDatabase.MainTitle(item.Title);
-            var wiki = await _client.GetWikipediaInfoAsync(item.Title, item.Year, ct)
-                ?? (mainTitle != item.Title ? await _client.GetWikipediaInfoAsync(mainTitle, item.Year, ct) : null);
-            if (wiki is not null)
-            {
-                item.Description = wiki.Description;
-                item.InfoUrl = wiki.PageUrl;
-                item.Developer = wiki.Developer ?? item.Developer;
-                item.Publisher = wiki.Publisher ?? item.Publisher;
-                item.Genre ??= wiki.Genre;
-                item.Year ??= wiki.Year;
+                item.Description = info.Description;
+                item.InfoUrl = info.InfoUrl ?? item.InfoUrl;
                 found = true;
-                if (cover is null && item.CoverImage is null && wiki.ImageUrl is not null)
-                {
-                    var ext = Path.GetExtension(new Uri(wiki.ImageUrl).AbsolutePath);
-                    cover = await _client.DownloadImageAsync(wiki.ImageUrl, Path.Combine(temp, "cover" + (ext.Length is > 1 and <= 5 ? ext : ".png")), ct);
-                }
             }
 
-            // No box: the title screen (or a screenshot) is better than an empty cover.
-            if (cover is null && (item.CoverImage is null || !File.Exists(item.CoverImage)))
-            {
-                cover = await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Title, Path.Combine(temp, "cover-title.png"), ct)
-                    ?? await DownloadArtAsync(item.DatabaseName, item.Title, item.Year, ArtworkKind.Snap, Path.Combine(temp, "cover-snap.png"), ct);
-            }
+            item.Developer = info.Developer ?? item.Developer;
+            item.Publisher = info.Publisher ?? item.Publisher;
+            item.Genre ??= info.Genre;
+            item.Year ??= info.Year;
 
             Directory.CreateDirectory(_state.Paths.RepositoryArtDir);
-            if (cover is not null)
+            if (info.Cover is not null)
             {
-                item.CoverImage = KeepArt(cover, item.Id, "cover");
+                item.CoverImage = KeepArt(info.Cover, item.Id, "cover");
                 found = true;
             }
 
-            if (hero is not null)
+            if (info.Hero is not null)
             {
-                item.HeroImage = KeepArt(hero, item.Id, "hero");
+                item.HeroImage = KeepArt(info.Hero, item.Id, "hero");
                 found = true;
             }
 
             item.InfoCheckedUtc = DateTime.UtcNow;
             return found;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or UriFormatException)
         {
             Log($"Could not download information for {item.Title}: {ex.Message}");
             return false;
@@ -297,13 +234,173 @@ public sealed class GameInfoService
         finally
         {
             _repositoryLock.Release();
-            try
+            TryDelete(temp);
+        }
+    }
+
+    /// <summary>What was found about a game: downloaded images (in a temporary folder) and details.</summary>
+    private sealed class FoundInfo
+    {
+        public string? Cover { get; set; }
+
+        public string? Hero { get; set; }
+
+        public string? Description { get; set; }
+
+        public string? InfoUrl { get; set; }
+
+        public string? Developer { get; set; }
+
+        public string? Publisher { get; set; }
+
+        public string? Genre { get; set; }
+
+        public int? Year { get; set; }
+    }
+
+    /// <summary>
+    /// Looks for a game's cover, banner and details in every source, best first: the libretro collection,
+    /// the LaunchBox Games Database, Wikipedia, Steam and GOG. When no box art exists anywhere, a title
+    /// screen or a screenshot is used as the cover.
+    /// </summary>
+    private async Task<FoundInfo> FindAsync(string? databaseName, string title, int? year, bool needCover, bool needHero, string temp, CancellationToken ct)
+    {
+        var info = new FoundInfo();
+        var name = 0;
+        string File(string kind, string? url = null)
+        {
+            var ext = ".png";
+            if (url is not null && Uri.TryCreate(url, UriKind.Absolute, out var uri))
             {
-                Directory.Delete(temp, recursive: true);
+                var e = Path.GetExtension(uri.AbsolutePath);
+                ext = e.Length is > 1 and <= 5 ? e : ".png";
             }
-            catch (IOException)
+
+            return Path.Combine(temp, $"{kind}-{name++}{ext}");
+        }
+
+        async Task<string?> Image(string? url, string kind) =>
+            string.IsNullOrEmpty(url) ? null : await _client.DownloadImageAsync(url.StartsWith("//", StringComparison.Ordinal) ? "https:" + url : url, File(kind, url), ct);
+
+        // 1. Box art from the libretro collection.
+        if (needCover)
+        {
+            info.Cover = await DownloadArtAsync(databaseName, title, year, ArtworkKind.Boxart, File("cover"), ct);
+        }
+
+        // 2. The LaunchBox Games Database: box art, screenshots and a description for most DOS games.
+        var launchBox = (await GetLaunchBoxAsync(ct))?.Find(title, year, databaseName);
+        if (needCover && info.Cover is null && launchBox?.Cover is { } lbCover)
+        {
+            info.Cover = await Image(LaunchBoxIndex.ImageUrl(lbCover), "cover");
+        }
+
+        if (needHero)
+        {
+            info.Hero = await DownloadArtAsync(databaseName, title, year, ArtworkKind.Snap, File("hero"), ct)
+                ?? (launchBox?.Screenshot is { } shot ? await Image(LaunchBoxIndex.ImageUrl(shot), "hero") : null)
+                ?? await DownloadArtAsync(databaseName, title, year, ArtworkKind.Title, File("hero"), ct)
+                ?? (launchBox?.TitleScreen is { } ts ? await Image(LaunchBoxIndex.ImageUrl(ts), "hero") : null);
+        }
+
+        // 3. Wikipedia: description and facts, and the box shown in the article.
+        var mainTitle = DosGameDatabase.MainTitle(title);
+        var wiki = await _client.GetWikipediaInfoAsync(title, year, ct)
+            ?? (mainTitle != title ? await _client.GetWikipediaInfoAsync(mainTitle, year, ct) : null);
+        if (wiki is not null)
+        {
+            info.Description = wiki.Description;
+            info.InfoUrl = wiki.PageUrl;
+            info.Developer = wiki.Developer;
+            info.Publisher = wiki.Publisher;
+            info.Genre = wiki.Genre;
+            info.Year = wiki.Year;
+            if (needCover && info.Cover is null)
             {
+                info.Cover = await Image(wiki.ImageUrl, "cover");
             }
+        }
+
+        if (launchBox is not null)
+        {
+            if (info.Description is null && launchBox.Overview is not null)
+            {
+                info.Description = launchBox.Overview;
+                info.InfoUrl = $"https://gamesdb.launchbox-app.com/games/details/{launchBox.Id}";
+            }
+
+            info.Developer ??= launchBox.Developer;
+            info.Publisher ??= launchBox.Publisher;
+            info.Genre ??= launchBox.MainGenre;
+            info.Year ??= launchBox.Year;
+        }
+
+        // 4. Steam and GOG sell many DOS classics: their store art and description.
+        if ((needCover && info.Cover is null) || (needHero && info.Hero is null) || info.Description is null)
+        {
+            var steam = await _client.FindSteamGameAsync(title, ct);
+            if (steam is not null)
+            {
+                if (needCover && info.Cover is null)
+                {
+                    info.Cover = await Image(steam.CoverUrl, "cover");
+                }
+
+                if (needHero && info.Hero is null)
+                {
+                    info.Hero = await Image(steam.HeroUrl, "hero") ?? await Image(steam.HeaderUrl, "hero");
+                }
+
+                if (info.Description is null && steam.SteamAppId is long appId && await _client.GetSteamDetailsAsync(appId, ct) is { } details)
+                {
+                    info.Description = details.Description;
+                    info.InfoUrl ??= steam.PageUrl;
+                    info.Developer ??= details.Developer;
+                    info.Publisher ??= details.Publisher;
+                    info.Genre ??= details.Genre;
+                }
+            }
+
+            if ((needCover && info.Cover is null) || (needHero && info.Hero is null))
+            {
+                var gog = await _client.FindGogGameAsync(title, ct);
+                if (gog is not null)
+                {
+                    if (needCover && info.Cover is null)
+                    {
+                        info.Cover = await Image(gog.CoverUrl, "cover");
+                    }
+
+                    if (needHero && info.Hero is null)
+                    {
+                        info.Hero = await Image(gog.HeroUrl, "hero");
+                    }
+
+                    info.InfoUrl ??= gog.PageUrl;
+                }
+            }
+        }
+
+        // 5. No box anywhere: the title screen (or a screenshot) is better than an empty cover.
+        if (needCover && info.Cover is null)
+        {
+            info.Cover = await DownloadArtAsync(databaseName, title, year, ArtworkKind.Title, File("cover"), ct)
+                ?? (launchBox?.TitleScreen is { } ts ? await Image(LaunchBoxIndex.ImageUrl(ts), "cover") : null)
+                ?? await DownloadArtAsync(databaseName, title, year, ArtworkKind.Snap, File("cover"), ct)
+                ?? (launchBox?.Screenshot is { } shot ? await Image(LaunchBoxIndex.ImageUrl(shot), "cover") : null);
+        }
+
+        return info;
+    }
+
+    private static void TryDelete(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (IOException)
+        {
         }
     }
 
@@ -394,6 +491,103 @@ public sealed class GameInfoService
         {
             return null;
         }
+    }
+
+    private Task<LaunchBoxIndex?>? _launchBox;
+    private DateTime _launchBoxFailedUtc;
+    private readonly object _launchBoxGate = new();
+
+    private string LaunchBoxFile => Path.Combine(Path.GetDirectoryName(DownloadedFile)!, "launchbox-dos.json.gz");
+
+    /// <summary>
+    /// The DOS games of the LaunchBox Games Database. Its full database (about 100 MB) is downloaded once and
+    /// every 3 months; only the DOS games are kept, in a small file. Null when unavailable.
+    /// </summary>
+    public async Task<LaunchBoxIndex?> GetLaunchBoxAsync(CancellationToken ct = default)
+    {
+        Task<LaunchBoxIndex?>? task;
+        lock (_launchBoxGate)
+        {
+            if (_launchBox is null && DateTime.UtcNow - _launchBoxFailedUtc > TimeSpan.FromMinutes(30))
+            {
+                _launchBox = Task.Run(LoadLaunchBoxAsync);
+            }
+
+            task = _launchBox;
+        }
+
+        var index = task is null ? null : await task.WaitAsync(ct);
+        if (index is null && task is { IsCompleted: true })
+        {
+            lock (_launchBoxGate)
+            {
+                if (ReferenceEquals(_launchBox, task))
+                {
+                    _launchBox = null;
+                    _launchBoxFailedUtc = DateTime.UtcNow;
+                }
+            }
+        }
+
+        return index;
+    }
+
+    private async Task<LaunchBoxIndex?> LoadLaunchBoxAsync()
+    {
+        var file = LaunchBoxFile;
+        var cached = File.Exists(file) ? new FileInfo(file) : null;
+        if (cached is not null && DateTime.UtcNow - cached.LastWriteTimeUtc < TimeSpan.FromDays(90) && LaunchBoxIndex.Load(file) is { } fresh)
+        {
+            return fresh;
+        }
+
+        var zip = Path.Combine(Path.GetTempPath(), "DOSBoxW11-LaunchBox-Metadata.zip");
+        using (var activity = Activity.Begin("Downloading the LaunchBox game database (only once)…"))
+        {
+            try
+            {
+                var shown = -1;
+                var progress = new Progress<double>(f =>
+                {
+                    var percent = (int)(f * 100);
+                    if (percent != shown)
+                    {
+                        shown = percent;
+                        activity.Report($"Downloading the LaunchBox game database (only once)… {percent}%");
+                    }
+                });
+                if (await _client.DownloadFileAsync(LaunchBoxIndex.MetadataUrl, zip, progress))
+                {
+                    activity.Report("Reading the LaunchBox game database…");
+                    var games = await Task.Run(() => LaunchBoxIndex.ReadMetadataZip(zip));
+                    if (games.Count > 0)
+                    {
+                        LaunchBoxIndex.Save(games, file);
+                        Log($"LaunchBox: {games.Count} DOS games.");
+                        return new LaunchBoxIndex(games);
+                    }
+                }
+
+                Log("Could not download the LaunchBox game database.");
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or System.Xml.XmlException or UnauthorizedAccessException)
+            {
+                Log("Could not read the LaunchBox game database: " + ex.Message);
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(zip);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+
+        // An older copy is better than nothing.
+        return cached is null ? null : LaunchBoxIndex.Load(file);
     }
 
     private string KeepArt(string file, string id, string kind)

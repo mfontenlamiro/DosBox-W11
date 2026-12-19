@@ -59,7 +59,7 @@ public sealed class RepositoryData
     /// <summary>How artwork was looked for; games without artwork are looked up again when it improves.</summary>
     public int InfoVersion { get; set; }
 
-    public const int CurrentInfoVersion = 2;
+    public const int CurrentInfoVersion = 3;
 
     public List<RepositoryItem> Items { get; set; } = new();
 }

@@ -75,9 +75,11 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
   in the background for new or changed games; **Refresh** does the same on demand.
 - The grid only creates the rows on screen and decodes covers in the background, so it scrolls
   smoothly through thousands of games.
-- Artwork comes from the libretro-thumbnails collection, matched by the recognised name or, failing
-  that, by the title. When a game has no box art, its title screen or a screenshot is used as the
-  cover. Many DOS games have no image in that collection at all; those keep a coloured placeholder.
+- Covers, screenshots and descriptions are looked for in several free sources, best first: the
+  libretro-thumbnails collection, the LaunchBox Games Database, Wikipedia, Steam and GOG. The
+  LaunchBox database is downloaded once (and every 3 months); only its DOS games are kept, in a small
+  file. When no box art exists anywhere, a title screen or a screenshot is used as the cover; games
+  found nowhere keep a coloured placeholder.
 
 **Install or play**
 - Games that need no install are ready to play at once.
@@ -224,5 +226,8 @@ DOSBox W11 is a launcher. It contains no emulator code and starts the emulator a
 - [DOSBox](https://www.dosbox.com/) by the DOSBox Team, and [DOSBox-X](https://dosbox-x.com/).
 - [WPF-UI](https://github.com/lepoco/wpfui) (MIT) for the Fluent controls.
 - [SharpCompress](https://github.com/adamhathcock/sharpcompress) (MIT) to read 7z archives.
+- Game artwork and details: [libretro-thumbnails](https://github.com/libretro-thumbnails/DOS),
+  the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/), Wikipedia and Wikidata, and the
+  Steam and GOG store pages. Images are shown for your own library only.
 
 You must own the games you add. The launcher does not download games.
