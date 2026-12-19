@@ -234,104 +234,105 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:RepositoryRow}">
-                    <!--  Fixed slots: when a row is reused while scrolling, the cards are kept and only show another game  -->
+                    <!--  Fixed slots: when a row is reused while scrolling, the cards are kept and only show another game.
+                         A ContentPresenter's own bindings read its Content, so an empty slot is hidden by looking at Content itself.  -->
                     <StackPanel Orientation="Horizontal">
                         <ContentPresenter
                             Content="{Binding Slots[0]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[0], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[1]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[1], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[2]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[2], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[3]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[3], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[4]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[4], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[5]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[5], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[6]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[6], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[7]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[7], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[8]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[8], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[9]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[9], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[10]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[10], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[11]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[11], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[12]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[12], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[13]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[13], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[14]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[14], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[15]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[15], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[16]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[16], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[17]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[17], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[18]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[18], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[19]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[19], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[20]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[20], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[21]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[21], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[22]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[22], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                         <ContentPresenter
                             Content="{Binding Slots[23]}"
                             ContentTemplate="{StaticResource RepoCard}"
-                            Visibility="{Binding Slots[23], Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding Content, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
