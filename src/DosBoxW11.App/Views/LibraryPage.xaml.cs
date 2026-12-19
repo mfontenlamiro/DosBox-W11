@@ -27,6 +27,12 @@ public partial class LibraryPage : UserControl
         _sidebarView.IsLiveSorting = true;
         _sidebarView.LiveSortingProperties.Add(nameof(GameViewModel.Title));
         GameList.ItemsSource = _sidebarView;
+        if (AppState.Current.Settings.SidebarWidth == 290)
+        {
+            // The old default: the list is wider now that covers and titles are bigger.
+            AppState.Current.Settings.SidebarWidth = Core.Models.AppSettings.DefaultSidebarWidth;
+        }
+
         SidebarColumn.Width = new GridLength(Math.Clamp(AppState.Current.Settings.SidebarWidth, SidebarColumn.MinWidth, SidebarColumn.MaxWidth));
 
         _gridView = new ListCollectionView(games) { Filter = Matches };

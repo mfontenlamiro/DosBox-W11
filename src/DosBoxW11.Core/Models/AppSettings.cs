@@ -56,7 +56,7 @@ public sealed class AppSettings
     /// <summary>Width of the game list on the left of the library, in pixels.</summary>
     public double SidebarWidth { get; set; } = DefaultSidebarWidth;
 
-    public const double DefaultSidebarWidth = 290;
+    public const double DefaultSidebarWidth = 340;
 
     /// <summary>Hide DOSBox start-up messages so games start straight away.</summary>
     public bool QuietStartup { get; set; } = true;

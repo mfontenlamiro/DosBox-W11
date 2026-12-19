@@ -15,6 +15,93 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <DataTemplate x:Key="RepoCard" DataType="{x:Type vm:RepositoryGroupViewModel}">
+            <Button
+                Click="OnCardClick"
+                MouseRightButtonUp="OnCardRightClick"
+                Style="{StaticResource CoverCard}"
+                Tag="{Binding}">
+                <StackPanel>
+                    <Grid Height="252">
+                        <!--  Light cover: no shadow, image decoded in the background  -->
+                        <Border Background="{Binding PlaceholderBrush}" CornerRadius="8">
+                            <Grid>
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="44"
+                                    FontWeight="Bold"
+                                    Foreground="#E6FFFFFF"
+                                    Text="{Binding Initials}" />
+                                <TextBlock
+                                    Margin="10"
+                                    VerticalAlignment="Bottom"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Foreground="#F2FFFFFF"
+                                    Text="{Binding Title}"
+                                    TextAlignment="Center"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="Wrap" />
+                            </Grid>
+                        </Border>
+                        <Border
+                            b:AsyncImage.DecodeWidth="280"
+                            b:AsyncImage.Path="{Binding CoverPath}"
+                            CornerRadius="8" />
+                        <Border
+                            Margin="8"
+                            Padding="7,3"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Background="{Binding BadgeBrush}"
+                            CornerRadius="4"
+                            ToolTip="{Binding StatusText}">
+                            <TextBlock
+                                FontSize="10"
+                                FontWeight="SemiBold"
+                                Foreground="White"
+                                Text="{Binding BadgeText}" />
+                        </Border>
+                        <Border
+                            Margin="8"
+                            Padding="7,3"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Background="#D9000000"
+                            CornerRadius="4"
+                            ToolTip="Several versions of this game are in the repository: open it to choose one"
+                            Visibility="{Binding HasSeveralVersions, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon
+                                    Margin="0,0,5,0"
+                                    FontSize="12"
+                                    Foreground="White"
+                                    Symbol="Copy24" />
+                                <TextBlock
+                                    FontSize="10"
+                                    FontWeight="SemiBold"
+                                    Foreground="White"
+                                    Text="{Binding VersionCountText}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <TextBlock
+                        Margin="2,8,0,0"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        Text="{Binding Title}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip="{Binding Title}" />
+                    <TextBlock
+                        Margin="2,2,0,0"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="{Binding Subtitle}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid Margin="16,0,16,12">
@@ -123,8 +210,8 @@
             Grid.Column="0"
             Margin="0,4,0,0"
             SizeChanged="OnRowsSizeChanged"
-            VirtualizingPanel.CacheLength="2,2"
-            VirtualizingPanel.CacheLengthUnit="Item"
+            VirtualizingPanel.CacheLength="1,1"
+            VirtualizingPanel.CacheLengthUnit="Page"
             VirtualizingPanel.IsVirtualizing="True"
             VirtualizingPanel.ScrollUnit="Pixel"
             VirtualizingPanel.VirtualizationMode="Recycling">
@@ -147,102 +234,105 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:RepositoryRow}">
-                    <ItemsControl ItemsSource="{Binding Cards}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:RepositoryGroupViewModel}">
-                                <Button
-                                    Click="OnCardClick"
-                                    MouseRightButtonUp="OnCardRightClick"
-                                    Style="{StaticResource CoverCard}"
-                                    Tag="{Binding}">
-                                    <StackPanel>
-                                        <Grid Height="252">
-                                            <!--  Light cover: no shadow, image decoded in the background  -->
-                                            <Border Background="{Binding PlaceholderBrush}" CornerRadius="8">
-                                                <Grid>
-                                                    <TextBlock
-                                                        HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"
-                                                        FontSize="44"
-                                                        FontWeight="Bold"
-                                                        Foreground="#E6FFFFFF"
-                                                        Text="{Binding Initials}" />
-                                                    <TextBlock
-                                                        Margin="10"
-                                                        VerticalAlignment="Bottom"
-                                                        FontSize="13"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="#F2FFFFFF"
-                                                        Text="{Binding Title}"
-                                                        TextAlignment="Center"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        TextWrapping="Wrap" />
-                                                </Grid>
-                                            </Border>
-                                            <Border
-                                                b:AsyncImage.DecodeWidth="280"
-                                                b:AsyncImage.Path="{Binding CoverPath}"
-                                                CornerRadius="8" />
-                                            <Border
-                                                Margin="8"
-                                                Padding="7,3"
-                                                HorizontalAlignment="Left"
-                                                VerticalAlignment="Top"
-                                                Background="{Binding BadgeBrush}"
-                                                CornerRadius="4"
-                                                ToolTip="{Binding StatusText}">
-                                                <TextBlock
-                                                    FontSize="10"
-                                                    FontWeight="SemiBold"
-                                                    Foreground="White"
-                                                    Text="{Binding BadgeText}" />
-                                            </Border>
-                                            <Border
-                                                Margin="8"
-                                                Padding="7,3"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Bottom"
-                                                Background="#D9000000"
-                                                CornerRadius="4"
-                                                ToolTip="Several versions of this game are in the repository: open it to choose one"
-                                                Visibility="{Binding HasSeveralVersions, Converter={StaticResource BoolToVisibility}}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <ui:SymbolIcon
-                                                        Margin="0,0,5,0"
-                                                        FontSize="12"
-                                                        Foreground="White"
-                                                        Symbol="Copy24" />
-                                                    <TextBlock
-                                                        FontSize="10"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="White"
-                                                        Text="{Binding VersionCountText}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </Grid>
-                                        <TextBlock
-                                            Margin="2,8,0,0"
-                                            FontWeight="SemiBold"
-                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                            Text="{Binding Title}"
-                                            TextTrimming="CharacterEllipsis"
-                                            ToolTip="{Binding Title}" />
-                                        <TextBlock
-                                            Margin="2,2,0,0"
-                                            FontSize="11"
-                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                            Text="{Binding Subtitle}"
-                                            TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <!--  Fixed slots: when a row is reused while scrolling, the cards are kept and only show another game  -->
+                    <StackPanel Orientation="Horizontal">
+                        <ContentPresenter
+                            Content="{Binding Slots[0]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[0], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[1]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[1], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[2]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[2], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[3]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[3], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[4]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[4], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[5]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[5], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[6]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[6], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[7]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[7], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[8]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[8], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[9]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[9], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[10]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[10], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[11]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[11], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[12]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[12], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[13]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[13], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[14]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[14], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[15]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[15], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[16]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[16], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[17]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[17], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[18]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[18], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[19]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[19], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[20]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[20], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[21]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[21], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[22]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[22], Converter={StaticResource BoolToVisibility}}" />
+                        <ContentPresenter
+                            Content="{Binding Slots[23]}"
+                            ContentTemplate="{StaticResource RepoCard}"
+                            Visibility="{Binding Slots[23], Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

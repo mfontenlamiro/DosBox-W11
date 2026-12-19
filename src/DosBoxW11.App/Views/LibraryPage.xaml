@@ -10,7 +10,7 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition
                 x:Name="SidebarColumn"
-                Width="290"
+                Width="340"
                 MinWidth="220"
                 MaxWidth="900" />
             <ColumnDefinition Width="12" />
@@ -98,6 +98,9 @@
                 <ListBox
                     x:Name="GameList"
                     Grid.Row="3"
+                    VirtualizingPanel.IsVirtualizing="True"
+                    VirtualizingPanel.ScrollUnit="Pixel"
+                    VirtualizingPanel.VirtualizationMode="Recycling"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                     SelectionChanged="OnGameSelected">
                     <ListBox.ItemTemplate>
@@ -120,21 +123,35 @@
                                     VerticalAlignment="Center"
                                     IsChecked="{Binding IsMarked, Mode=TwoWay}"
                                     Visibility="{Binding SelectMode, Converter={StaticResource BoolToVisibility}}" />
-                                <ContentPresenter
+                                <!--  Cover: decoded in the background so the list scrolls smoothly  -->
+                                <Grid
                                     Grid.Column="1"
-                                    Width="46"
-                                    Height="64"
-                                    Margin="0,2,12,2"
-                                    Content="{Binding}"
-                                    ContentTemplate="{StaticResource CoverArt}" />
+                                    Width="66"
+                                    Height="92"
+                                    Margin="0,3,14,3">
+                                    <Border Background="{Binding PlaceholderBrush}" CornerRadius="6">
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontSize="24"
+                                            FontWeight="Bold"
+                                            Foreground="#E6FFFFFF"
+                                            Text="{Binding Initials}" />
+                                    </Border>
+                                    <Border
+                                        b:AsyncImage.DecodeWidth="140"
+                                        b:AsyncImage.Path="{Binding CoverPath}"
+                                        CornerRadius="6" />
+                                </Grid>
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                     <TextBlock
+                                        FontSize="16"
                                         FontWeight="SemiBold"
                                         Text="{Binding Title}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
-                                        Margin="0,2,0,0"
-                                        FontSize="11"
+                                        Margin="0,4,0,0"
+                                        FontSize="13"
                                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding ListDetails}"
                                         TextTrimming="CharacterEllipsis" />
@@ -146,14 +163,14 @@
                                     <ui:SymbolIcon
                                         Margin="6,0,0,0"
                                         Filled="True"
-                                        FontSize="18"
+                                        FontSize="22"
                                         Foreground="{Binding StatusBrush}"
                                         Symbol="{Binding StatusSymbol}"
                                         ToolTip="{Binding StatusText}" />
                                     <ui:SymbolIcon
                                         Margin="6,0,0,0"
                                         Filled="True"
-                                        FontSize="16"
+                                        FontSize="20"
                                         Foreground="Gold"
                                         Symbol="Star24"
                                         ToolTip="Favourite"

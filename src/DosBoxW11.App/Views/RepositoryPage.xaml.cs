@@ -175,7 +175,7 @@ public partial class RepositoryPage : UserControl
         }
     }
 
-    private static int ColumnsFor(double width) => Math.Max(1, (int)((width - 20) / CardStride));
+    private static int ColumnsFor(double width) => Math.Clamp((int)((width - 20) / CardStride), 1, RepositoryRow.MaxColumns);
 
     /// <summary>Splits the games that pass the search and filter into rows that fit the window's width.</summary>
     private void RebuildRows()
