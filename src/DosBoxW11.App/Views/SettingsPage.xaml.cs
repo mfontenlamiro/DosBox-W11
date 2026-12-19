@@ -40,6 +40,11 @@ public partial class SettingsPage : UserControl
                 ? UiOptions.Engines.First(o => o.Value is EngineKind ek && ek == k)
                 : UiOptions.Engines[0];
 
+            var tfe = AppState.Current.Engines.ResolveForceEngine(Settings);
+            ForceEngineTitle.Text = tfe is null ? "The Force Engine (not installed)" : EngineManager.ForceEngineDisplayName(tfe);
+            ForceEngineStatus.Text = tfe ?? "Optional. Plays STAR WARS: Dark Forces natively in 4K; turn it on in the game's page.";
+            ForceEngineDownloadButton.Content = tfe is not null && AppState.Current.Engines.IsOwnForceEngine(tfe) ? "Update" : "Download";
+
             var monitors = MonitorService.GetMonitors();
             MonitorBox.ItemsSource = monitors.Count > 0 ? monitors : null;
             if (monitors.Count == 0)
@@ -90,6 +95,27 @@ public partial class SettingsPage : UserControl
         Settings.EnginePath = file;
         Save();
         Refresh();
+    }
+
+    private void OnBrowseForceEngine(object sender, RoutedEventArgs e)
+    {
+        var file = Prompts.PickFile(Owner, "Choose The Force Engine", "The Force Engine|TheForceEngine.exe|Programs|*.exe");
+        if (file is null)
+        {
+            return;
+        }
+
+        Settings.ForceEnginePath = file;
+        Save();
+        Refresh();
+    }
+
+    private async void OnDownloadForceEngine(object sender, RoutedEventArgs e)
+    {
+        if (await GameActions.DownloadForceEngineAsync(Owner))
+        {
+            Refresh();
+        }
     }
 
     private async void OnDownloadEngine(object sender, RoutedEventArgs e)

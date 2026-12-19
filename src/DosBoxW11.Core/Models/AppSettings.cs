@@ -29,6 +29,12 @@ public sealed class AppSettings
     /// <summary>Engine flavour. Null means detect from the executable.</summary>
     public EngineKind? EngineKindOverride { get; set; }
 
+    /// <summary>The Force Engine program (TheForceEngine.exe), used for Dark Forces. Empty means the launcher's own copy.</summary>
+    public string? ForceEnginePath { get; set; }
+
+    /// <summary>TFE settings files the 4K / HD settings were already written to (once each, so later changes made in TFE stay).</summary>
+    public List<string> ForceEngineConfiguredFiles { get; set; } = new();
+
     /// <summary>Folder where archives are extracted and games are installed. Empty means the default data folder.</summary>
     public string? GamesFolder { get; set; }
 

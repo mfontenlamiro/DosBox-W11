@@ -46,41 +46,8 @@ public sealed class GameLauncher
             throw new InvalidOperationException($"{Running!.Title} is already running. Close it first.");
         }
 
-        var engine = _state.Engines.Resolve(_state.Settings)
-                     ?? throw new EngineMissingException();
-
-        var folder = game.Model.GameFolder;
-        var runsFromMedia = game.Model.Executable is { Length: > 2 } exe && exe[1] == ':';
-        if (mode == LaunchMode.Install || (runsFromMedia && !string.IsNullOrWhiteSpace(folder)))
-        {
-            // Install target, or the C: drive used for saved games of a game that runs from its CD.
-            Directory.CreateDirectory(folder);
-        }
-        else if (game.Model.CustomAutoexec is null && !Directory.Exists(folder))
-        {
-            throw new DirectoryNotFoundException(
-                $"The game folder was not found:\n{folder}\n\nIf you moved the game, open its settings and choose the new folder.");
-        }
-
-        Directory.CreateDirectory(_state.Paths.CapturesFor(game.Id));
-        var plan = LaunchPlanBuilder.Build(game.Model, _state.Settings, _state.Paths, engine.Path, engine.Kind, mode, unattended);
-        Directory.CreateDirectory(Path.GetDirectoryName(plan.ConfigPath)!);
-        await File.WriteAllTextAsync(plan.ConfigPath, plan.ConfigText);
-        Log($"Launching '{game.Title}' ({mode}) with {engine.DisplayName}: {engine.Path} {string.Join(' ', plan.Arguments)}");
-        foreach (var warning in plan.Warnings)
-        {
-            Log("  warning: " + warning);
-        }
-
-        var psi = new ProcessStartInfo(plan.EnginePath)
-        {
-            WorkingDirectory = plan.WorkingDirectory,
-            UseShellExecute = false,
-        };
-        foreach (var arg in plan.Arguments)
-        {
-            psi.ArgumentList.Add(arg);
-        }
+        var useForceEngine = mode == LaunchMode.Play && game.Model.UseForceEngine;
+        var psi = useForceEngine ? PrepareForceEngine(game) : await PrepareDosBoxAsync(game, mode, unattended);
 
         var process = Process.Start(psi) ?? throw new InvalidOperationException("The engine did not start.");
         _process = process;
@@ -142,6 +109,95 @@ public sealed class GameLauncher
         var result = new SessionResult(game, mode, duration, exitCode, unattended);
         Finished?.Invoke(this, result);
         return result;
+    }
+
+    /// <summary>Writes the DOSBox configuration for this launch and returns how to start DOSBox.</summary>
+    private async Task<ProcessStartInfo> PrepareDosBoxAsync(GameViewModel game, LaunchMode mode, bool unattended)
+    {
+        var engine = _state.Engines.Resolve(_state.Settings)
+                     ?? throw new EngineMissingException();
+
+        var folder = game.Model.GameFolder;
+        var runsFromMedia = game.Model.Executable is { Length: > 2 } exe && exe[1] == ':';
+        if (mode == LaunchMode.Install || (runsFromMedia && !string.IsNullOrWhiteSpace(folder)))
+        {
+            // Install target, or the C: drive used for saved games of a game that runs from its CD.
+            Directory.CreateDirectory(folder);
+        }
+        else if (game.Model.CustomAutoexec is null && !Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException(
+                $"The game folder was not found:\n{folder}\n\nIf you moved the game, open its settings and choose the new folder.");
+        }
+
+        Directory.CreateDirectory(_state.Paths.CapturesFor(game.Id));
+        var plan = LaunchPlanBuilder.Build(game.Model, _state.Settings, _state.Paths, engine.Path, engine.Kind, mode, unattended);
+        Directory.CreateDirectory(Path.GetDirectoryName(plan.ConfigPath)!);
+        await File.WriteAllTextAsync(plan.ConfigPath, plan.ConfigText);
+        Log($"Launching '{game.Title}' ({mode}) with {engine.DisplayName}: {engine.Path} {string.Join(' ', plan.Arguments)}");
+        foreach (var warning in plan.Warnings)
+        {
+            Log("  warning: " + warning);
+        }
+
+        var psi = new ProcessStartInfo(plan.EnginePath)
+        {
+            WorkingDirectory = plan.WorkingDirectory,
+            UseShellExecute = false,
+        };
+        foreach (var arg in plan.Arguments)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        return psi;
+    }
+
+    /// <summary>
+    /// Points The Force Engine at the game's data and returns how to start Dark Forces with it. The 4K / HD
+    /// settings are written once per TFE settings file, so changes made later in TFE's own menus stay.
+    /// </summary>
+    private ProcessStartInfo PrepareForceEngine(GameViewModel game)
+    {
+        var exe = _state.Engines.ResolveForceEngine(_state.Settings)
+                  ?? throw new ForceEngineMissingException();
+        var data = ForceEngine.FindDataFolder(game.Model)
+                   ?? throw new InvalidOperationException(
+                       $"DARK.GOB was not found in the game folder:\n{game.Model.GameFolder}\n\nThe Force Engine plays STAR WARS: Dark Forces only.");
+        var missing = ForceEngine.MissingFiles(data);
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The Force Engine needs all of the game's data in one folder, but these are missing from\n{data}:\n\n{string.Join(", ", missing)}\n\n" +
+                "Copy them from the game CD (a full install has them all), or play with DOSBox.");
+        }
+
+        var portable = _state.Engines.IsOwnForceEngine(exe);
+        var settingsFile = ForceEngine.SettingsFileFor(exe, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), portable);
+        var configured = _state.Settings.ForceEngineConfiguredFiles;
+        var firstTime = !configured.Contains(settingsFile, StringComparer.OrdinalIgnoreCase);
+        var existing = File.Exists(settingsFile) ? File.ReadAllText(settingsFile) : null;
+        Directory.CreateDirectory(Path.GetDirectoryName(settingsFile)!);
+        File.WriteAllText(settingsFile, ForceEngine.ConfigureSettings(existing, data, applyHdDefaults: firstTime));
+        if (firstTime)
+        {
+            configured.Add(settingsFile);
+            _state.SaveSettings();
+        }
+
+        var args = ForceEngine.BuildArguments(data);
+        Log($"Launching '{game.Title}' with The Force Engine: {exe} {string.Join(' ', args)} (data: {data}, settings: {settingsFile}{(firstTime ? ", 4K settings applied" : string.Empty)})");
+        var psi = new ProcessStartInfo(exe)
+        {
+            WorkingDirectory = Path.GetDirectoryName(exe)!,
+            UseShellExecute = false,
+        };
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        return psi;
     }
 
     /// <summary>Force-closes the running game.</summary>
@@ -235,6 +291,15 @@ public sealed class GameLauncher
         catch (IOException)
         {
         }
+    }
+}
+
+/// <summary>Thrown when a game is set to play with The Force Engine and it is not installed.</summary>
+public sealed class ForceEngineMissingException : Exception
+{
+    public ForceEngineMissingException()
+        : base("The Force Engine is not installed. Download it from the game's page or from Settings, or choose an existing TheForceEngine.exe in Settings.")
+    {
     }
 }
 

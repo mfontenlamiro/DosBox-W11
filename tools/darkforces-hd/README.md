@@ -26,7 +26,18 @@ cada sprite se reescala ×4 con la red neuronal Real-ESRGAN y se reduce a ×2 (e
 manteniendo las texturas sin costuras al repetirse, los bordes de las zonas transparentes limpios y los
 píxeles que brillan en la oscuridad (luces, pantallas) como luminosos.
 
-## Instalación
+## Instalación con DOSBox W11 (lo más fácil)
+
+1. Añade Dark Forces a la biblioteca como cualquier otro juego.
+2. En la página del juego, en la tarjeta **4K with The Force Engine**, activa el interruptor.
+3. Pulsa **Install HD pack…** y elige `DarkForcesHD-pack.zip`.
+4. Pulsa **PLAY**. La primera vez, el lanzador descarga The Force Engine, lo configura a 4K con las
+   texturas HD y abre el juego con el mod *Dark Forces HD* ya cargado.
+
+Si cambias algún ajuste dentro de TFE, el lanzador lo respeta: los ajustes 4K solo se escriben la
+primera vez.
+
+## Instalación manual
 
 1. Instala The Force Engine para Windows desde <https://theforceengine.github.io/downloads.html>
    (o su versión más reciente de GitHub).

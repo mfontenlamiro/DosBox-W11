@@ -205,6 +205,66 @@
                         </StackPanel>
                     </Border>
 
+                    <!--  STAR WARS: Dark Forces in 4K with The Force Engine  -->
+                    <Border
+                        x:Name="ForceEngineCard"
+                        Margin="0,0,0,16"
+                        Padding="18"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Visibility="Collapsed">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SectionTitle}" Text="4K with The Force Engine" />
+                                    <TextBlock
+                                        Style="{StaticResource Caption}"
+                                        Text="Plays Dark Forces natively at any resolution, in widescreen and true colour, instead of DOSBox. Gameplay is unchanged."
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ui:ToggleSwitch
+                                    x:Name="ForceEngineSwitch"
+                                    Grid.Column="1"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Top"
+                                    Click="OnForceEngineToggle"
+                                    ToolTip="Play with The Force Engine instead of DOSBox" />
+                            </Grid>
+                            <TextBlock
+                                x:Name="ForceEngineText"
+                                Margin="0,10,0,0"
+                                FontSize="13"
+                                TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <ui:Button
+                                    x:Name="ForceEngineDownloadButton"
+                                    Margin="0,0,6,6"
+                                    Click="OnDownloadForceEngine"
+                                    Content="Download The Force Engine"
+                                    Icon="{ui:SymbolIcon ArrowDownload24}" />
+                                <ui:Button
+                                    x:Name="HdPackInstallButton"
+                                    Margin="0,0,6,6"
+                                    Click="OnInstallHdPack"
+                                    Content="Install HD pack…"
+                                    Icon="{ui:SymbolIcon ImageMultiple24}"
+                                    ToolTip="Choose DarkForcesHD-pack.zip (HD textures and sprites)" />
+                                <ui:Button
+                                    x:Name="HdPackRemoveButton"
+                                    Margin="0,0,6,6"
+                                    Click="OnRemoveHdPack"
+                                    Content="Remove HD pack"
+                                    Icon="{ui:SymbolIcon Delete24}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!--  About (from Wikipedia)  -->
                     <Border
                         x:Name="AboutCard"

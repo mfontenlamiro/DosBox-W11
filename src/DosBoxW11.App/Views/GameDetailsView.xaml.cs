@@ -63,11 +63,81 @@ public partial class GameDetailsView : UserControl
         AboutText.Text = m.Description ?? string.Empty;
         AboutLink.IsEnabled = !string.IsNullOrWhiteSpace(m.InfoUrl);
         EmulatedPcText.Text = EmulatedPc(m);
+        UpdateForceEngineCard();
 
         // Low-resolution game screenshots look best with sharp pixels; photos and box art with smoothing.
         var heroWidth = Converters.PathToImageConverter.PixelWidth(_game.HeroPath);
         RenderOptions.SetBitmapScalingMode(HeroBorder, heroWidth is > 0 and <= 800 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
         UpdateButtons();
+    }
+
+    /// <summary>Shows the Force Engine card for STAR WARS: Dark Forces (any game folder holding DARK.GOB).</summary>
+    private void UpdateForceEngineCard()
+    {
+        var data = _game is null ? null : ForceEngine.FindDataFolder(_game.Model);
+        ForceEngineCard.Visibility = data is null ? Visibility.Collapsed : Visibility.Visible;
+        if (data is null || _game is null)
+        {
+            return;
+        }
+
+        var exe = AppState.Current.Engines.ResolveForceEngine(AppState.Current.Settings);
+        var missing = ForceEngine.MissingFiles(data);
+        var hd = ForceEngine.HasHdPack(data);
+        ForceEngineSwitch.IsChecked = _game.Model.UseForceEngine;
+
+        var lines = new List<string>
+        {
+            exe is null
+                ? "The Force Engine is not installed yet. It is downloaded the first time you play with it (free, open source)."
+                : $"{EngineManager.ForceEngineDisplayName(exe)} is installed.",
+            hd
+                ? ForceEngine.HasHdMod(data) ? "HD pack installed: HD textures and sprites, with per-level colour fixes." : "HD pack installed (HD textures and sprites)."
+                : "No HD pack: the original textures are shown, rendered in 4K.",
+        };
+        if (missing.Count > 0)
+        {
+            lines.Add("Missing game files: " + string.Join(", ", missing) + ". The Force Engine needs the full game.");
+        }
+
+        ForceEngineText.Text = string.Join("\n", lines);
+        ForceEngineDownloadButton.Content = exe is null ? "Download The Force Engine" : "Update The Force Engine";
+        ForceEngineDownloadButton.Visibility = exe is null || AppState.Current.Engines.IsOwnForceEngine(exe) ? Visibility.Visible : Visibility.Collapsed;
+        HdPackInstallButton.Content = hd ? "Replace HD pack…" : "Install HD pack…";
+        HdPackRemoveButton.Visibility = hd ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnForceEngineToggle(object sender, RoutedEventArgs e)
+    {
+        if (_game is not null)
+        {
+            GameActions.SetUseForceEngine(_game, ForceEngineSwitch.IsChecked == true);
+            UpdateForceEngineCard();
+        }
+    }
+
+    private async void OnDownloadForceEngine(object sender, RoutedEventArgs e)
+    {
+        await GameActions.DownloadForceEngineAsync(Owner);
+        UpdateForceEngineCard();
+    }
+
+    private async void OnInstallHdPack(object sender, RoutedEventArgs e)
+    {
+        if (_game is not null)
+        {
+            await GameActions.InstallHdPackAsync(Owner, _game);
+            UpdateForceEngineCard();
+        }
+    }
+
+    private async void OnRemoveHdPack(object sender, RoutedEventArgs e)
+    {
+        if (_game is not null)
+        {
+            await GameActions.RemoveHdPackAsync(_game);
+            UpdateForceEngineCard();
+        }
     }
 
     /// <summary>Describes the PC the game runs on, e.g. "486DX/2 66 MHz (1994 game)".</summary>

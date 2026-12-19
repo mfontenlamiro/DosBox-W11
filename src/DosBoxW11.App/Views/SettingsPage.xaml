@@ -54,6 +54,30 @@
                     ItemsSource="{x:Static vm:UiOptions.Engines}"
                     SelectionChanged="OnEngineKindChanged" />
             </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Video24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock x:Name="ForceEngineTitle" Text="The Force Engine" />
+                        <TextBlock
+                            x:Name="ForceEngineStatus"
+                            Style="{StaticResource Caption}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button
+                        Margin="0,0,8,0"
+                        Click="OnBrowseForceEngine"
+                        Content="Choose TheForceEngine.exe…"
+                        Icon="{ui:SymbolIcon FolderOpen24}" />
+                    <ui:Button
+                        x:Name="ForceEngineDownloadButton"
+                        Click="OnDownloadForceEngine"
+                        Content="Download"
+                        Icon="{ui:SymbolIcon ArrowDownload24}" />
+                </StackPanel>
+            </ui:CardControl>
 
             <!--  ===== Monitors ===== -->
             <TextBlock

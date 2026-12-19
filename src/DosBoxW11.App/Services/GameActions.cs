@@ -729,7 +729,8 @@ public static class GameActions
 
     private static async Task<SessionResult?> RunAsync(Window owner, GameViewModel game, LaunchMode mode, bool promptOnly = false)
     {
-        if (!await EnsureEngineAsync(owner))
+        var forceEngine = mode == LaunchMode.Play && game.Model.UseForceEngine;
+        if (!(forceEngine ? await EnsureForceEngineAsync(owner) : await EnsureEngineAsync(owner)))
         {
             return null;
         }
@@ -756,6 +757,10 @@ public static class GameActions
         catch (EngineMissingException ex)
         {
             await Prompts.InfoAsync("DOSBox is not installed", ex.Message);
+        }
+        catch (ForceEngineMissingException ex)
+        {
+            await Prompts.InfoAsync("The Force Engine is not installed", ex.Message);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
@@ -1408,6 +1413,119 @@ public static class GameActions
                 "Download failed",
                 ex.Message + "\n\nYou can also download DOSBox Staging yourself from dosbox-staging.org and choose dosbox.exe in Settings.");
             return false;
+        }
+    }
+
+    // ---- The Force Engine (STAR WARS: Dark Forces in 4K) ----------------------------------------
+
+    /// <summary>Makes sure The Force Engine is available, offering to download it if not.</summary>
+    public static async Task<bool> EnsureForceEngineAsync(Window owner)
+    {
+        if (State.Engines.ResolveForceEngine(State.Settings) is not null)
+        {
+            return true;
+        }
+
+        var ok = await Prompts.ConfirmAsync(
+            "The Force Engine is needed",
+            "This game is set to play with The Force Engine (free, open source), which runs Dark Forces natively in 4K. " +
+            "It is about 30 MB and is installed in DOSBox W11's own folder.\n\nDownload and install it now?",
+            "Download The Force Engine");
+        return ok && await DownloadForceEngineAsync(owner);
+    }
+
+    public static async Task<bool> DownloadForceEngineAsync(Window owner)
+    {
+        try
+        {
+            var exe = await ProgressWindow.RunAsync(owner, "Installing The Force Engine", (progress, ct) => State.Engines.DownloadForceEngineAsync(progress, ct));
+            State.Settings.ForceEnginePath = null;
+            State.SaveSettings();
+            MainWindow.Instance?.ShowToast($"{EngineManager.ForceEngineDisplayName(exe)} is installed.");
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            var open = await Prompts.ConfirmAsync(
+                "Download failed",
+                ex.Message + "\n\nYou can download The Force Engine yourself from its website, extract it anywhere and choose TheForceEngine.exe in Settings.",
+                "Open the download page");
+            if (open)
+            {
+                OpenUrl(ForceEngine.DownloadsPage);
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Plays the game with The Force Engine (true) or DOSBox (false).</summary>
+    public static void SetUseForceEngine(GameViewModel game, bool use)
+    {
+        game.Model.UseForceEngine = use;
+        State.SaveLibrary();
+        game.Refresh();
+    }
+
+    /// <summary>Installs DarkForcesHD-pack.zip into the game's data folder and switches the game to The Force Engine.</summary>
+    public static async Task InstallHdPackAsync(Window owner, GameViewModel game)
+    {
+        var data = ForceEngine.FindDataFolder(game.Model);
+        if (data is null)
+        {
+            await Prompts.InfoAsync("Dark Forces not found", "DARK.GOB was not found in this game's folder.");
+            return;
+        }
+
+        var file = Prompts.PickFile(owner, "Choose the Dark Forces HD pack", "Dark Forces HD pack|*.zip;enhanced.gob|All files|*.*");
+        if (file is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var installed = await ProgressWindow.RunAsync(owner, "Installing the HD pack", async (progress, ct) =>
+            {
+                progress.Report((0.1, "Copying HD textures and sprites into the game folder…"));
+                var result = await Task.Run(() => ForceEngine.InstallHdPack(file, data), ct);
+                progress.Report((1, "Done."));
+                return result;
+            });
+            SetUseForceEngine(game, true);
+            MainWindow.Instance?.ShowToast($"Installed {installed}. {game.Title} now plays with The Force Engine.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            await Prompts.InfoAsync("Could not install the HD pack", ex.Message);
+        }
+    }
+
+    /// <summary>Deletes the HD pack from the game's data folder (the game's own files stay).</summary>
+    public static async Task RemoveHdPackAsync(GameViewModel game)
+    {
+        var data = ForceEngine.FindDataFolder(game.Model);
+        if (data is null || !await Prompts.ConfirmAsync(
+                "Remove the HD pack?",
+                $"enhanced.gob and Mods\\DarkForcesHD will be deleted from\n{data}\n\nThe game's own files are not touched. The Force Engine then shows the original textures.",
+                "Remove",
+                danger: true))
+        {
+            return;
+        }
+
+        try
+        {
+            ForceEngine.RemoveHdPack(data);
+            game.Refresh();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await Prompts.InfoAsync("Could not remove the HD pack", ex.Message);
         }
     }
 }

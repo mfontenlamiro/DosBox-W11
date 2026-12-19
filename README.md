@@ -125,6 +125,18 @@ DOSBox-X and classic DOSBox 0.74 also work as alternative engines.
 - Per-game start-up commands, a fully custom autoexec, and raw DOSBox config overrides for edge cases.
 - A DOS prompt for any game, if you ever need one.
 
+**STAR WARS: Dark Forces in 4K** (experimental)
+- For Dark Forces (any game whose folder holds `DARK.GOB`), the game page has a *4K with The Force
+  Engine* card. Turn it on and the game plays with [The Force Engine](https://theforceengine.github.io/)
+  instead of DOSBox: the same game and gameplay, rendered natively at 3840×2160, widescreen, true colour.
+- The launcher downloads The Force Engine from its official GitHub releases the first time it is
+  needed, into its own folder (portable: its settings and saves stay there), points it at the game
+  folder and starts Dark Forces directly. 4K settings are written the first time; after that, changes
+  you make in The Force Engine's menus are kept.
+- **Install HD pack…** copies a pack made with [`tools/darkforces-hd`](tools/darkforces-hd/README.md)
+  (AI-upscaled textures and sprites, built from your own copy of the game) into the game folder.
+  The pack's mod, with per-level colour fixes, is loaded automatically.
+
 **Other**
 - One-click download and update of DOSBox Staging from its official GitHub releases.
 - Dark, light or system theme.
@@ -196,12 +208,14 @@ While a game is running (these are DOSBox Staging keys):
 ```
 src/DosBoxW11.Core     Engine-independent logic (net8.0, cross-platform, unit tested)
   Detection/           Executable ranking, ISO9660/FAT12 readers, GOG/dosbox.conf import, game import
-  Engine/              Config builder (Staging / DOSBox-X / classic), launch plans, engine detection
+  Engine/              Config builder (Staging / DOSBox-X / classic), launch plans, engine detection,
+                       The Force Engine (Dark Forces data, settings.ini, HD pack install)
   Library/             JSON library and settings storage, data paths, portable mode
   Models/, Util/       Game and settings models, option catalogue, DOS path and INI helpers
 src/DosBoxW11.App      WPF app (WPF-UI Fluent controls): views, dialogs, launcher, monitor guard
 tests/                 xUnit tests for the core
 scripts/               build.ps1, fetch-engine.ps1
+tools/darkforces-hd/   Python tools that build the Dark Forces HD pack from your own copy of the game
 ```
 
 ## How it works
@@ -223,6 +237,8 @@ DOSBox W11 is a launcher. It contains no emulator code and starts the emulator a
 
 - [DOSBox Staging](https://github.com/dosbox-staging/dosbox-staging) is licensed under the GNU GPL v2.0
   or later. Build packages bundle it unmodified, in `engine\staging`, with its own licence files.
+- [The Force Engine](https://github.com/luciusDXL/TheForceEngine) by Lucius DXL is licensed under the
+  GNU GPL v2.0. It is not bundled: the launcher downloads it unmodified, on request, from its releases.
 - [DOSBox](https://www.dosbox.com/) by the DOSBox Team, and [DOSBox-X](https://dosbox-x.com/).
 - [WPF-UI](https://github.com/lepoco/wpfui) (MIT) for the Fluent controls.
 - [SharpCompress](https://github.com/adamhathcock/sharpcompress) (MIT) to read 7z archives.

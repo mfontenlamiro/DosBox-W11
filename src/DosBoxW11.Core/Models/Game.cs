@@ -115,6 +115,12 @@ public sealed class Game
     /// </summary>
     public bool WindowsInstaller { get; set; }
 
+    /// <summary>
+    /// Play with The Force Engine instead of DOSBox (STAR WARS: Dark Forces only): native 4K, widescreen
+    /// and HD textures. Install, setup and the DOS prompt still use DOSBox.
+    /// </summary>
+    public bool UseForceEngine { get; set; }
+
     /// <summary>Cover art (portrait). Absolute path, or null to use the generated placeholder.</summary>
     public string? CoverImage { get; set; }
 
